@@ -8,7 +8,7 @@ STUB = """
 window.__spoken = [];
 const synth = { speaking:false, cancel(){ window.__spoken.push('[cancel]'); if (this._u) { const u=this._u; this._u=null; u.onerror && u.onerror(); } },
   getVoices(){ return []; },
-  speak(u){ window.__spoken.push(u.text); this._u=u; setTimeout(()=>{ if (this._u===u){ this._u=null; u.onend && u.onend(); } }, 600); } };
+  speak(u){ window.__spoken.push(u.text); this._u=u; setTimeout(()=>{ if (this._u===u) u.onstart && u.onstart(); }, 50); setTimeout(()=>{ if (this._u===u){ this._u=null; u.onend && u.onend(); } }, 600); } };
 Object.defineProperty(window, 'speechSynthesis', { value: synth });
 window.SpeechSynthesisUtterance = function(t){ this.text=t; };
 """

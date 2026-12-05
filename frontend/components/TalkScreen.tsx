@@ -162,7 +162,7 @@ export default function TalkScreen() {
             <p className="text-center text-4xl font-bold leading-tight sm:text-5xl" lang={stage.result.language} data-testid="listener-sentence" data-guide="listener-sentence">
               {stage.result.sentence}
             </p>
-            {!stage.undo && <ListenerView sentence={stage.result.sentence} language={stage.result.language} />}
+            {!stage.undo && <ListenerView display={{ kind: "caption", text: stage.result.sentence, language: stage.result.language }} />}
             {stage.undo && (
               <>
                 <CountdownThumbDown

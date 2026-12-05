@@ -397,5 +397,21 @@
       "wrongVersion": "Sunucu başka bir sürümü onayladı. Hiçbir şey çalınmadı.",
       "wrongSentence": "Düzeltme başka bir cümle için geldi."
     }
+  },
+  "listener": {
+    "dialog": "Karşındaki kişi için cümle. Kapatmak için herhangi bir yere dokun.",
+    "close": "Kapat",
+    "mock": "SAHTE: sahte sunucu ve tarayıcı sesi; gerçek Echo sunucusu ya da senin sesin değil.",
+    "empty": "Henüz cümle yok.",
+    "notApproved": "Onaylanmadı — çalınamaz",
+    "notApprovedHelp": "Konuşan kişinin cümleyi onaylaması bekleniyor.",
+    "helperEdit": "Bir yardımcı düzenledi. Yalnızca konuşan kişinin kendi onayı geçerli.",
+    "confirming": "Onay bekleniyor — henüz çalınamaz",
+    "loading": "Onaylandı. Ses yükleniyor…",
+    "playing": "Çalıyor",
+    "ended": "Çalma bitti",
+    "cancelled": "İptal edildi. Hiçbir şey çalmayacak.",
+    "failedSpeak": "Çalınamadı. Şu anda hiçbir şey çalmıyor.",
+    "failedHelp": "Bir sorun oluştu. Bir şey çalmadan önce konuşan kişinin yeniden onaylaması gerekiyor."
   }
 }
