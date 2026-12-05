@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import sys
@@ -45,6 +46,7 @@ os.environ.setdefault("MONGODB_URI", "unused")  # in-memory database only
 os.environ.setdefault("ANTHROPIC_API_KEY", "unused")  # raw-Whisper-only runs never call the agent
 
 CACHE_DIR = EVAL_DIR / "cache" / "runs"
+RETRY_DELAY = 20.0  # seconds before retrying a rate-limited clip (grows per attempt)
 
 
 def clip_key(clip: str) -> str:
@@ -164,19 +166,25 @@ class EchoSession:
         })
 
     async def echo(self, source: Path, name: str) -> dict:
-        """Run one file through the real pipeline; return what Echo chose and its guesses."""
+        """Run one file through the real pipeline; return what Echo chose and its guesses.
+
+        Raises WhisperIncomplete if any Whisper guess failed (e.g. 429 rate limit): the live
+        pipeline carries on with fewer guesses, but a test result made that way would be wrong,
+        so it is not cached and the clip is retried on the next run.
+        """
         from bson import ObjectId
 
         from app.services.translate import translate
 
         audio_path = self._upload(source, f"test-{name}")
-        body = await translate(self.db, dict(self.user_doc), f"eval-{name}", audio_path)
+        with WhisperFailures() as failures:
+            body = await translate(self.db, dict(self.user_doc), f"eval-{name}", audio_path)
+        if failures.messages:
+            await self._forget()
+            raise WhisperIncomplete(failures.messages[0][:200])
         doc = await self.db.utterances.find_one({"_id": ObjectId(body["utterance_id"])}) or {}
         trace = await self.db.traces.find_one({"sentence_id": body["sentence_id"]}) or {}
-        # forget this clip again: every test clip sees only the setup clips
-        await self.db.utterances.delete_many({"user_id": self.user_id})
-        await self.db.sentence_versions.delete_many({"user_id": self.user_id})
-        await self.db.traces.delete_many({"user_id": self.user_id})
+        await self._forget()
         return {
             "output": body.get("sentence", ""),
             "candidates": [{"text": c.get("text"), "audio": c.get("audio", "original")} for c in doc.get("candidates", [])],
@@ -187,30 +195,102 @@ class EchoSession:
         }
 
 
-async def cached(config: str, key: str, make) -> tuple[dict, bool]:
-    """(result, came_from_cache). Failures are returned, not cached, so a rerun retries them."""
+    async def _forget(self) -> None:
+        """Forget the last test clip: every test clip sees only the setup clips."""
+        await self.db.utterances.delete_many({"user_id": self.user_id})
+        await self.db.sentence_versions.delete_many({"user_id": self.user_id})
+        await self.db.traces.delete_many({"user_id": self.user_id})
+
+
+class WhisperIncomplete(RuntimeError):
+    """A Whisper guess failed while running a test clip; the result must not be kept."""
+
+
+class WhisperFailures(logging.Handler):
+    """Collects 'One Whisper guess failed' warnings from echo.asr while a clip runs."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = record.getMessage()
+        if "Whisper" in msg and ("failed" in msg or "error" in msg.lower()):
+            self.messages.append(msg)
+
+    def __enter__(self):
+        logging.getLogger("echo.asr").addHandler(self)
+        logging.getLogger("echo.translate").addHandler(self)
+        return self
+
+    def __exit__(self, *exc):
+        logging.getLogger("echo.asr").removeHandler(self)
+        logging.getLogger("echo.translate").removeHandler(self)
+
+
+def is_cached(config: str, key: str) -> bool:
+    return (CACHE_DIR / config / f"{key}.json").exists()
+
+
+def _rate_limited(exc: Exception) -> bool:
+    text = str(exc)
+    return isinstance(exc, WhisperIncomplete) or "429" in text or "rate limit" in text.lower()
+
+
+async def cached(config: str, key: str, make, pacer: "Pacer | None" = None, calls: int = 1,
+                 retries: int = 3) -> tuple[dict, bool]:
+    """(result, came_from_cache). Waits for the Whisper budget before any real call.
+
+    A rate-limited or incomplete run is retried (after the pacer frees up); anything still failing
+    is returned with "error" and NOT cached, so the next run tries that clip again.
+    """
     path = CACHE_DIR / config / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8")), True
-    try:
-        result = await make()
-    except Exception as exc:  # one failed clip never stops the run; it counts as not kept
-        return {"output": "", "error": f"{type(exc).__name__}: {exc}"[:300]}, False
+    last = None
+    for attempt in range(retries + 1):
+        if pacer:
+            await pacer.wait(calls)
+        try:
+            result = await make()
+            break
+        except Exception as exc:  # one failed clip never stops the run
+            last = exc
+            if not _rate_limited(exc) or attempt == retries:
+                return {"output": "", "error": f"{type(exc).__name__}: {exc}"[:300]}, False
+            await asyncio.sleep(RETRY_DELAY * (attempt + 1))
+    else:  # pragma: no cover
+        return {"output": "", "error": str(last)[:300]}, False
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
     return result, False
 
 
 class Pacer:
-    """At most `rpm` uncached clips per minute (Groq's free tier has per-minute limits)."""
+    """Keeps Whisper under its per-minute limit, counting CALLS, not clips.
 
-    def __init__(self, rpm: float | None):
-        self.gap = 60.0 / rpm if rpm else 0.0
-        self.last = 0.0
+    Groq's free tier allows 20 requests per minute per model. Raw Whisper = 1 call; an Echo clip
+    = 2 calls to whisper-large-v3 (+1 to turbo, which has its own limit); with the noise filter on
+    in a noisy room, the cleaned copy doubles that. `rpm` is the budget of large-v3 calls per
+    minute (default 18, a little under the limit). Only ONE eval script may run at a time: two
+    at once share the same limit.
+    """
 
-    async def wait(self) -> None:
-        if self.gap:
-            delay = self.last + self.gap - time.monotonic()
-            if delay > 0:
-                await asyncio.sleep(delay)
-            self.last = time.monotonic()
+    def __init__(self, rpm: float | None = 18):
+        self.rpm = rpm
+        self.times: list[float] = []
+
+    async def wait(self, calls: int = 1) -> None:
+        if not self.rpm:
+            return
+        for _ in range(calls):
+            while True:
+                now = time.monotonic()
+                self.times = [t for t in self.times if now - t < 60]
+                if len(self.times) < self.rpm:
+                    self.times.append(now)
+                    break
+                await asyncio.sleep(60 - (now - self.times[0]) + 0.05)
+
+
+CALLS = {"raw": 1, "echo": 2, "echo_noisy": 4}

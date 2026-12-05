@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AudioLines, MessageCircle, Settings, UsersRound } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { markNavDirection } from "@/lib/navDirection";
 
 const ITEMS = [
   { href: "/talk", label: "nav.talk", Icon: MessageCircle },
@@ -14,12 +15,19 @@ const ITEMS = [
 /** Icon-only navigation in the header. `current` marks the page you're on. */
 export default function MainNav({ current }: { current?: string }) {
   const t = useT();
+  const here = ITEMS.findIndex((i) => i.href === current);
+  // Pages further right in the nav slide in from the right, earlier ones from the left
+  // (globals.css, "Page transitions").
+  const markDirection = (index: number) => {
+    if (here >= 0 && index !== here) markNavDirection(index > here ? "forward" : "back");
+  };
   return (
     <nav className="flex gap-1.5 sm:gap-2" aria-label={t("nav.main")}>
-      {ITEMS.map(({ href, label, Icon }) => (
+      {ITEMS.map(({ href, label, Icon }, index) => (
         <Link
           key={href}
           href={href}
+          onClick={() => markDirection(index)}
           aria-label={t(label)}
           title={t(label)}
           aria-current={current === href ? "page" : undefined}

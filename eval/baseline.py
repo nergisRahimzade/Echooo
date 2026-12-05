@@ -46,6 +46,7 @@ def summarise(rows: list[dict]) -> dict:
     raw_kept = [r["raw"]["kept"] for r in rows]
     echo_kept = [r["echo"]["kept"] for r in rows if "echo" in r]
     out = {"clips": n, "raw_kept": sum(raw_kept),
+           "errors": sum(bool(r.get("raw_error") or r.get("echo_error")) for r in rows),
            "raw_wer": round(sum(r["raw"]["wer"] for r in rows) / n, 4) if n else None}
     if len(echo_kept) == n and n:
         out.update({
@@ -73,6 +74,9 @@ def table(summaries: dict[str, dict], models: dict) -> str:
         else:
             lines.append(f"| {name} | {n} | {s['raw_kept']}/{n} | - | - | - | {s['raw_wer']:.2f} | - |")
     t = summaries.get("total", {})
+    if t.get("errors"):
+        lines.append(f"\n**{t['errors']} clip(s) failed (counted as not kept). Run the same command again to retry "
+                     "them before using these numbers.**")
     if "echo_kept" in t:
         lines.append(f"\nSlide line: fixed {t['fixed']} of {t['raw_wrong']} wrong sentences, broke {t['broke']} "
                      f"of {t['raw_right']} right ones (Echo vs. raw Whisper, {t['clips']} held-out clips).")
@@ -100,17 +104,15 @@ async def run(args) -> dict:
                 session = await runner.EchoSession(user, clips_dir).__aenter__()
             for c in tests:
                 src, key = clips_dir / c.clip, runner.clip_key(c.clip)
-                raw, hit = await runner.cached(models["raw"], key, lambda: runner.raw_whisper(src, user.lang))
-                if not hit:
-                    await pacer.wait()
+                raw, _ = await runner.cached(models["raw"], key, lambda: runner.raw_whisper(src, user.lang),
+                                             pacer, runner.CALLS["raw"])
                 row = {"clip": c.clip, "text": c.text, "raw_output": raw.get("output", ""),
                        "raw": judge(c.text, c.key_info, raw.get("output", ""))}
                 if raw.get("error"):
                     row["raw_error"] = raw["error"]
                 if session:
-                    echo, hit = await runner.cached(models["echo"], key, lambda: session.echo(src, key))
-                    if not hit:
-                        await pacer.wait()
+                    echo, _ = await runner.cached(models["echo"], key, lambda: session.echo(src, key),
+                                                  pacer, runner.CALLS["echo"])
                     row.update({"echo_output": echo.get("output", ""), "echo": judge(c.text, c.key_info, echo.get("output", ""))})
                     if echo.get("error"):
                         row["echo_error"] = echo["error"]
@@ -133,7 +135,8 @@ def main(argv=None) -> int:
     ap.add_argument("--clips-dir", default=str(EVAL_DIR / "clips"))
     ap.add_argument("--speakers", nargs="+", help="only these users (TORGO speaker codes)")
     ap.add_argument("--limit", type=int, help="first N held-out clips per user (a cheap first run)")
-    ap.add_argument("--rpm", type=float, default=None, help="max uncached clips per minute")
+    ap.add_argument("--rpm", type=float, default=18,
+                    help="Whisper large-v3 calls per minute (Groq free tier: 20). Run ONE eval script at a time")
     ap.add_argument("--raw-only", action="store_true", help="raw Whisper only (no agent, no Echo)")
     ap.add_argument("--out", default=str(RESULTS / "baseline.json"))
     args = ap.parse_args(argv)

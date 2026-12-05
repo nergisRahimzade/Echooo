@@ -162,5 +162,8 @@ export function useRecorder({
     };
   }, []);
 
-  return { status, level, elapsedMs, start, stop, isRecording: status === "recording" };
+  /** The live mic analyser (null until the mic was opened once), for visualisers that draw every frame. */
+  const getAnalyser = useCallback(() => analyserRef.current, []);
+
+  return { status, level, elapsedMs, start, stop, getAnalyser, isRecording: status === "recording" };
 }
