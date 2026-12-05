@@ -10,7 +10,10 @@ Which clips:
   * only TORGO's 8 dysarthric speakers (prior + test), status "matched", prompt read aloud
     (non-verbal tasks, picture descriptions and "xxx" are skipped: the same cleaning as
     eval/torgo_labels.py, so 'tear [as in ...]' keeps the word "tear");
-  * one recording per prompt: the head mic, or the array mic when the head-mic file is missing or empty.
+  * one recording per prompt: the head mic, or the array mic when the head-mic file is missing or
+    unusable. Usable = a readable WAV of 0.3 to 30 seconds: shorter files are cut-off recordings
+    (M05 session 2 has 30 of 9-60 ms) and longer ones are a mic left running (a 3-minute "no"), so
+    Whisper's text would not be the prompt and L2 would count made-up errors.
 
 Whisper: the guesses Echo makes for a new user (app.services.asr.get_candidates, language forced to
 English, no personal hint), or one plain call with --plain (temperature 0, no hint).
@@ -21,7 +24,13 @@ Cache file, one per clip (clip = S<session>_<number>, unique per speaker, sorted
      "mode": "echo", "whisper_model": "...", "cached_at": "...",
      "candidates": [{"text": "what Whisper heard", "readings": [...], "language": "en", "avg_logprob": ...}]}
 Clips Whisper failed on get no file (they are retried next run) and are listed in
-eval/cache/torgo/failures.json.
+eval/cache/torgo/failures.json. A clip where even ONE of Echo's guesses failed counts as failed:
+the live pipeline carries on with fewer guesses, but a cache made that way would be wrong for good.
+
+Rate limit: Groq's free tier allows about 20 calls a minute per model. Calls are paced at --rpm
+(default 18, eval/echo_runner.py's Pacer; each clip = 1 large-v3 call, plus 1 turbo call in the
+default mode, which has its own limit) and a rate-limited clip is retried after a pause. Run only
+one eval script at a time: they share the limit. If the daily cap stops a run, run it again later.
 
 Needs GROQ_API_KEY or OPENAI_API_KEY in backend/.env. TORGO's terms allow academic, non-profit use;
 the audio is sent to the Whisper provider, nowhere else.
@@ -30,14 +39,18 @@ Usage (from the repo root):
     python eval/cache_torgo.py --dry-run                 # what would be sent, no API calls
     python eval/cache_torgo.py                           # all 8 speakers
     python eval/cache_torgo.py --speakers M02 M05 --limit 40 --concurrency 2
+    python eval/cache_torgo.py --rpm 0                   # no pacing (a paid plan with a higher limit)
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import logging
 import sys
+import wave
 from collections import Counter
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,9 +69,21 @@ DEFAULT_CACHE_DIR = prior_torgo.DEFAULT_CACHE_DIR
 DEFAULT_INDEX = REPO_DIR / "torgo_prompts" / "archive_prompts.json"
 DEFAULT_ARCHIVE = REPO_DIR / "archive"
 MIC_ORDER = ("headMic", "arrayMic")
+MIN_SECONDS, MAX_SECONDS = 0.3, 30.0  # outside this, the recording is not one read-aloud prompt
+
+RETRIES, RETRY_DELAY = 3, 20.0  # rate-limited clip: try again after 20 s, 40 s, 60 s
 
 # path to a wav -> the guesses, each {"text": ..., anything else worth keeping}
 Transcriber = Callable[[Path], Awaitable[list[dict]]]
+
+
+class IncompleteGuesses(RuntimeError):
+    """One of Echo's Whisper guesses failed for this clip: its result must not be cached."""
+
+
+def rate_limited(exc: Exception) -> bool:
+    text = str(exc)
+    return isinstance(exc, IncompleteGuesses) or "429" in text or "rate limit" in text.lower()
 
 
 @dataclass
@@ -82,8 +107,22 @@ def cache_path(cache_dir: Path, job: Job) -> Path:
     return cache_dir / job.speaker / f"{job.clip}.json"
 
 
+def seconds(wav: Path) -> float | None:
+    """Length of a WAV file, or None when it is missing, empty or not a readable WAV."""
+    try:
+        with wave.open(str(wav)) as w:
+            return w.getnframes() / w.getframerate()
+    except (OSError, EOFError, wave.Error, ZeroDivisionError):
+        return None
+
+
+def usable(wav: Path) -> bool:
+    length = seconds(wav)
+    return length is not None and MIN_SECONDS <= length <= MAX_SECONDS
+
+
 def select(records: Iterable[dict], root: Path, speakers: Iterable[str] = SPEAKERS, limit: int | None = None) -> list[Job]:
-    """One job per (speaker, session, prompt number): verbal prompt, head mic first, non-empty wav."""
+    """One job per (speaker, session, prompt number): verbal prompt, head mic first, usable audio."""
     wanted = set(speakers)
     best: dict[tuple[str, int, str], dict] = {}
     for r in records:
@@ -91,11 +130,10 @@ def select(records: Iterable[dict], root: Path, speakers: Iterable[str] = SPEAKE
             continue
         if clean_prompt(r.get("prompt") or "") is None:
             continue
-        wav = root / r["wav"]
-        if not wav.is_file() or wav.stat().st_size == 0:
-            continue
         key = (r["speaker"], r.get("session") or 0, r["number"])
-        if key not in best or MIC_ORDER.index(r["mic"]) < MIC_ORDER.index(best[key]["mic"]):
+        if key in best and MIC_ORDER.index(best[key]["mic"]) < MIC_ORDER.index(r["mic"]):
+            continue  # a usable recording from a better mic is already chosen
+        if usable(root / r["wav"]):
             best[key] = r
 
     jobs, per_speaker = [], Counter()
@@ -122,8 +160,13 @@ def record_for(job: Job, candidates: list[dict], mode: str, model: str | None) -
 
 
 async def fill(jobs: list[Job], cache_dir: Path, root: Path, transcribe: Transcriber, mode: str = "echo",
-               model: str | None = None, concurrency: int = 4, progress: Callable[[str], None] | None = None) -> dict:
-    """Run Whisper on every job without a cache file. Returns {"called", "cached", "failed": [...]}."""
+               model: str | None = None, concurrency: int = 4, progress: Callable[[str], None] | None = None,
+               pacer=None, retries: int = RETRIES, retry_delay: float = RETRY_DELAY) -> dict:
+    """Run Whisper on every job without a cache file. Returns {"called", "cached", "failed": [...]}.
+
+    pacer: anything with `async wait(calls)` (eval/echo_runner.py Pacer), awaited before every call.
+    A rate-limited or incomplete clip is retried up to `retries` times; any other error is not.
+    """
     todo = [j for j in jobs if not cache_path(cache_dir, j).exists()]
     sem = asyncio.Semaphore(max(1, concurrency))
     failed: list[dict] = []
@@ -132,11 +175,18 @@ async def fill(jobs: list[Job], cache_dir: Path, root: Path, transcribe: Transcr
     async def one(job: Job) -> None:
         nonlocal done
         async with sem:
-            try:
-                candidates = await transcribe(root / job.wav)
-            except Exception as exc:  # keep going: one bad clip must not stop a 3,000-clip run
-                failed.append({"speaker": job.speaker, "clip": job.clip, "wav": job.wav, "error": str(exc)[:300]})
-                return
+            for attempt in range(retries + 1):
+                if pacer:
+                    await pacer.wait(1)
+                try:
+                    candidates = await transcribe(root / job.wav)
+                    break
+                except Exception as exc:  # keep going: one bad clip must not stop a 3,000-clip run
+                    if not rate_limited(exc) or attempt == retries:
+                        failed.append({"speaker": job.speaker, "clip": job.clip, "wav": job.wav,
+                                       "error": f"{type(exc).__name__}: {exc}"[:300]})
+                        return
+                    await asyncio.sleep(retry_delay * (attempt + 1))
         path = cache_path(cache_dir, job)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".json.tmp")  # never leave half a file that would count as cached
@@ -158,19 +208,54 @@ def _guess(t) -> dict:
             "avg_logprob": t.avg_logprob, "no_speech_prob": t.no_speech_prob}
 
 
+# The failed-guess warnings of the clip being transcribed. get_candidates only logs a failed guess
+# and goes on; this context variable ties each warning to its own clip when clips run in parallel.
+_CLIP_FAILURES: ContextVar[list[str] | None] = ContextVar("clip_failures", default=None)
+
+
+class _GuessFailures(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        bucket = _CLIP_FAILURES.get()
+        if bucket is not None and "Whisper guess failed" in record.getMessage():
+            bucket.append(record.getMessage())
+
+
+_HANDLER = _GuessFailures(level=logging.WARNING)
+
+
 def whisper_transcriber(plain: bool, lang: str = "en") -> tuple[Transcriber, str]:
     """The real Whisper call (API keys from backend/.env). Returns (transcriber, model name)."""
     import scripts.confusion_counts  # noqa: F401  (loads API keys from backend/.env)
     from app.services import asr
 
     model = asr._provider()[1]
+    log = logging.getLogger("echo.asr")
+    if _HANDLER not in log.handlers:
+        log.addHandler(_HANDLER)
 
     async def transcribe(wav: Path) -> list[dict]:
         if plain:
             return [_guess(await asr.transcribe(wav, language=lang))]
-        return [_guess(t) for t in await asr.get_candidates(wav, lang, None)]
+        bucket: list[str] = []
+        token = _CLIP_FAILURES.set(bucket)
+        try:
+            guesses = await asr.get_candidates(wav, lang, None)
+        finally:
+            _CLIP_FAILURES.reset(token)
+        if bucket:
+            raise IncompleteGuesses(bucket[0][:200])
+        return [_guess(t) for t in guesses]
 
     return transcribe, model
+
+
+def make_pacer(rpm: float):
+    """eval/echo_runner.py's Pacer (loaded only for a real run), or None for --rpm 0."""
+    if not rpm:
+        return None
+    from echo_runner import Pacer
+
+    return Pacer(rpm)
 
 
 # --- CLI -------------------------------------------------------------------------------------------
@@ -205,6 +290,7 @@ def main(argv: list[str] | None = None, transcriber: tuple[Transcriber, str] | N
     ap.add_argument("--limit", type=int, help="at most this many clips per speaker (session order)")
     ap.add_argument("--concurrency", type=int, default=4, help="clips sent to Whisper at the same time")
     ap.add_argument("--plain", action="store_true", help="one plain Whisper call per clip instead of Echo's guesses")
+    ap.add_argument("--rpm", type=float, default=18, help="large-v3 calls per minute (0 = no pacing)")
     ap.add_argument("--dry-run", action="store_true", help="list what would be sent; no API calls")
     args = ap.parse_args(argv)
 
@@ -228,8 +314,11 @@ def main(argv: list[str] | None = None, transcriber: tuple[Transcriber, str] | N
         return 0
 
     transcribe, model = transcriber or whisper_transcriber(args.plain)
+    pacer = None if transcriber else make_pacer(args.rpm)
     mode = "plain" if args.plain else "echo"
-    result = asyncio.run(fill(jobs, args.cache_dir, root, transcribe, mode, model, args.concurrency, print))
+    if pacer:
+        print(f"Paced at {args.rpm:g} calls a minute: about {todo / args.rpm:.0f} minutes.")
+    result = asyncio.run(fill(jobs, args.cache_dir, root, transcribe, mode, model, args.concurrency, print, pacer))
 
     failures = args.cache_dir / "failures.json"
     if result["failed"]:

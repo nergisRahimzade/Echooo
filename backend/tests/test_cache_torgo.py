@@ -3,6 +3,7 @@ import asyncio
 import importlib.util
 import json
 import sys
+import wave
 from pathlib import Path
 
 import pytest
@@ -23,18 +24,29 @@ prior_torgo = sys.modules["prior_torgo"]
 run_eval = load("run_eval")
 
 
-def rec(speaker, number, prompt, mic="headMic", session=1, status="matched", size=10):
+def rec(speaker, number, prompt, mic="headMic", session=1, status="matched", secs=1.0):
+    """secs=0: a 0-byte file (TORGO's empty audio)."""
     folder = f"wav_{mic}_{speaker}S{session}"
     return {"speaker": speaker, "session": session, "mic": mic, "number": number, "prompt": prompt,
-            "status": status, "wav": f"archive/X/{folder}/{folder}_{number}.wav", "_size": size}
+            "status": status, "wav": f"archive/X/{folder}/{folder}_{number}.wav", "_secs": secs}
+
+
+def write_wav(path, secs, rate=100):
+    with wave.open(str(path), "wb") as w:  # a tiny rate keeps a 40-second test file small
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
+        w.writeframes(bytes(2) * round(secs * rate))
 
 
 def make(tmp_path, records):
-    """Write the wavs (size 0 = empty audio) and the index; return (index path, archive path)."""
+    """Write the wavs and the index; return (index path, archive path)."""
     for r in records:
         wav = tmp_path / r["wav"]
         wav.parent.mkdir(parents=True, exist_ok=True)
-        wav.write_bytes(b"x" * r.pop("_size"))
+        secs = r.pop("_secs")
+        if secs:
+            write_wav(wav, secs)
+        else:
+            wav.write_bytes(b"")
     index = tmp_path / "torgo_prompts" / "archive_prompts.json"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps(records), encoding="utf-8")
@@ -62,7 +74,7 @@ def test_select_keeps_one_verbal_recording_per_prompt(tmp_path):
     records = [
         rec("M02", "0001", "Yes"),
         rec("M02", "0001", "Yes", mic="arrayMic"),  # same prompt: head mic wins
-        rec("M02", "0002", "The quick brown fox", size=0),  # head-mic file empty ...
+        rec("M02", "0002", "The quick brown fox", secs=0),  # head-mic file empty ...
         rec("M02", "0002", "The quick brown fox", mic="arrayMic"),  # ... so the array mic is used
         rec("M02", "0003", "[say Ah-P-Eee repeatedly]"),  # non-verbal
         rec("M02", "0004", "input/images/sink.jpg"),  # picture description
@@ -81,6 +93,26 @@ def test_select_keeps_one_verbal_recording_per_prompt(tmp_path):
         ("S2_0001", "No", "headMic", "word"),
     ]
     assert jobs[2].raw_prompt.startswith("tear [as in")
+
+
+def test_select_skips_cut_off_and_runaway_recordings(tmp_path):
+    records = [
+        rec("M05", "0001", "walk", secs=0.01),  # cut off, no other copy: dropped
+        rec("M05", "0002", "dice", secs=0.05),  # cut off on the head mic ...
+        rec("M05", "0002", "dice", mic="arrayMic", secs=1.2),  # ... the array mic has it
+        rec("F03", "0118", "no", secs=194),  # mic left running ...
+        rec("F03", "0118", "no", mic="arrayMic", secs=1.5),  # ... the array copy is fine
+        rec("M01", "0180", "hill", secs=180),  # no other copy: dropped
+        rec("M02", "0001", "Yes", mic="arrayMic"),  # array listed first, head mic still wins
+        rec("M02", "0001", "Yes"),
+    ]
+    index, _ = make(tmp_path, records)
+    (tmp_path / records[-1]["wav"]).with_name("not_a_wav.wav").write_bytes(b"RIFF junk")
+    jobs = ct.select(json.loads(index.read_text()), tmp_path)
+    assert [(j.speaker, j.clip, j.mic) for j in jobs] == [("F03", "S1_0118", "arrayMic"), ("M02", "S1_0001", "headMic"), ("M05", "S1_0002", "arrayMic")]
+    assert ct.seconds(tmp_path / records[-1]["wav"]) == 1.0
+    junk = (tmp_path / records[-1]["wav"]).with_name("not_a_wav.wav")
+    assert ct.seconds(junk) is None and ct.seconds(tmp_path / "missing.wav") is None and not ct.usable(junk)
 
 
 def test_select_filters_speakers_and_limits_per_speaker(tmp_path):
@@ -199,3 +231,85 @@ def test_whisper_transcriber_keeps_echos_guesses(monkeypatch):
 @pytest.mark.parametrize("session, number, name", [(1, "0001", "S1_0001"), (None, "0042", "S0_0042")])
 def test_clip_names(session, number, name):
     assert ct.clip_name(session, number) == name
+
+
+# --- rate limit and half-finished guesses -------------------------------------------------------------
+
+class FlakyWhisper:
+    """Fails each clip `times` times with `error`, then answers."""
+
+    def __init__(self, error, times=1):
+        self.error, self.times, self.left, self.calls = error, times, {}, []
+
+    async def __call__(self, wav):
+        self.calls.append(wav.name)
+        n = self.left.setdefault(wav.name, self.times)
+        if n:
+            self.left[wav.name] = n - 1
+            raise self.error
+        return [{"text": "yes"}]
+
+
+class CountingPacer:
+    def __init__(self):
+        self.waits = 0
+
+    async def wait(self, calls=1):
+        self.waits += calls
+
+
+def one_clip(tmp_path):
+    index, _ = make(tmp_path, [rec("M02", "0001", "Yes")])
+    return ct.select(json.loads(index.read_text()), tmp_path)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("Whisper error 429: Rate limit reached"), ct.IncompleteGuesses("One Whisper guess failed")])
+def test_rate_limited_clip_is_retried_and_paced(tmp_path, error):
+    jobs, whisper, pacer = one_clip(tmp_path), FlakyWhisper(error, times=2), CountingPacer()
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, pacer=pacer, retry_delay=0))
+    assert out["failed"] == [] and len(whisper.calls) == 3 and pacer.waits == 3  # paced before every call
+    assert (tmp_path / "cache" / "M02" / "S1_0001.json").exists()
+
+
+def test_rate_limit_gives_up_after_the_retries(tmp_path):
+    jobs, whisper = one_clip(tmp_path), FlakyWhisper(RuntimeError("Whisper error 429"), times=99)
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, retries=2, retry_delay=0))
+    assert len(whisper.calls) == 3 and "429" in out["failed"][0]["error"]
+    assert not (tmp_path / "cache" / "M02" / "S1_0001.json").exists()
+
+
+def test_other_errors_are_not_retried(tmp_path):
+    jobs, whisper = one_clip(tmp_path), FlakyWhisper(RuntimeError("Whisper error 400: bad audio"))
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, retry_delay=0))
+    assert len(whisper.calls) == 1 and out["failed"][0]["error"].startswith("RuntimeError: Whisper error 400")
+
+
+def test_a_failed_guess_marks_only_its_own_clip(monkeypatch):
+    """get_candidates logs a failed guess and carries on; that clip must not be cached as complete,
+    even while other clips run at the same time."""
+    from app.services import asr
+
+    async def fake_candidates(wav, language, prompt, languages=None):
+        await asyncio.sleep(0)  # let the other clip run in between
+        if wav.name == "bad.wav":
+            asr.logger.warning("One Whisper guess failed: %s", "Whisper error 429")
+        await asyncio.sleep(0)
+        return [asr.Transcript("yes", "en")]
+
+    monkeypatch.setattr(asr, "get_candidates", fake_candidates)
+    monkeypatch.setattr(asr, "_provider", lambda: ("url", "whisper-large-v3", "key"))
+    echo, _ = ct.whisper_transcriber(plain=False)
+
+    async def both():
+        return await asyncio.gather(echo(Path("bad.wav")), echo(Path("good.wav")), return_exceptions=True)
+
+    bad, good = asyncio.run(both())
+    assert isinstance(bad, ct.IncompleteGuesses) and "429" in str(bad)
+    assert good == [{"text": "yes", "readings": ["auto:en"], "language": "en", "avg_logprob": None, "no_speech_prob": None}]
+    assert ct.rate_limited(bad)
+
+
+def test_make_pacer():
+    assert ct.make_pacer(0) is None
+    pacer = ct.make_pacer(18)
+    assert pacer.rpm == 18 and type(pacer).__name__ == "Pacer"
