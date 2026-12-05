@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     phrases_dir: Path = REPO_DIR / "phrases"  # enrollment phrase lists (tr.json, en.json)
     uploads_dir: Path = REPO_DIR / "uploads"  # audio files: uploads/{user_id}/{sample_id}.webm
     max_upload_mb: float = 10.0
+    # Echo v2 experiment switches (.env: NOISE_CLEANUP, RERANKER, LEARN_ON_FIX). All off by default;
+    # with all of them off the backend behaves like v1. Only the W1 rule turns them on.
+    noise_cleanup: Literal["off", "wiener", "isolator"] = "off"
+    reranker: bool = False  # "on" / "off"
+    learn_on_fix: bool = False  # "on" / "off"
     whisper_model: str | None = None  # default: whisper-large-v3 on Groq, whisper-1 on OpenAI
     # Sound matching: DTW cost at which similarity reaches 0 (measured: same phrase ~0.04,
     # different phrase ~0.47), extra weight for sentences a helper corrected, and less weight for

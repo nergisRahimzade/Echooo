@@ -17,6 +17,7 @@ from app.agent.run import AgentError, AgentResult, interpret
 from app.agent.tools import ToolContext, get_personal_words, get_recent_turns
 from app.config import get_settings
 from app.services import sentence_versions, storage
+from app.services.traces import record_trace_fields
 from app.services.learning import approve_unanswered_spoken
 from app.services.asr import ASRError, Transcript, build_prompt, get_candidates
 from app.services.scoring import combined_score
@@ -202,6 +203,9 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     await db.utterances.insert_one(doc)
     # B3: recognition's sentence becomes version 1 (sentence_id = utterance id). Nothing heard: no version.
     version = await sentence_versions.create_first_version(db, str(utterance_id), user_id, result.sentence) if result.sentence else None
+    if version:  # B7: the sentence's trace starts at recognition (no text in traces)
+        await record_trace_fields(str(utterance_id), user_id=user_id, version_id=version["version_id"],
+                                  confirmed=False, learning=None, action=action, score=score.score)
     logger.info(
         "translate user=%s attempt=%d score=%.2f action=%s timings=%s",
         user_id, attempt, score.score, action, doc["timings"],

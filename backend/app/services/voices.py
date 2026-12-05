@@ -155,3 +155,29 @@ async def get_owned_voice(db, user_id: str) -> dict | None:
     return await db.voices.find_one(
         {"owner_user_id": user_id, "status": READY}, {"_id": 0}, sort=[("created_at", -1)]
     )
+
+
+async def delete_elevenlabs_voice(elevenlabs_voice_id: str, client: httpx.AsyncClient | None = None) -> bool:
+    """DELETE /v1/voices/{voice_id} (ElevenLabs API reference): 200 {"status": "ok"} on success.
+    Returns False on any failure (no key, network error, non-200, or a status other than "ok")."""
+    key = get_settings().elevenlabs_api_key
+    if not key:
+        return False
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=30)
+    try:
+        res = await client.delete(f"{ELEVENLABS_API}/voices/{elevenlabs_voice_id}", headers={"xi-api-key": key})
+    except httpx.HTTPError as exc:
+        logger.warning("ElevenLabs voice delete failed: %s", type(exc).__name__)
+        return False
+    finally:
+        if own:
+            await client.aclose()
+    try:
+        ok = res.status_code == 200 and res.json().get("status") == "ok"
+    except ValueError:
+        ok = False
+    if not ok:
+        elevenlabs.note_response(res)
+        logger.warning("ElevenLabs voice delete failed with HTTP %d", res.status_code)
+    return ok
