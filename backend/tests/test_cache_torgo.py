@@ -231,3 +231,85 @@ def test_whisper_transcriber_keeps_echos_guesses(monkeypatch):
 @pytest.mark.parametrize("session, number, name", [(1, "0001", "S1_0001"), (None, "0042", "S0_0042")])
 def test_clip_names(session, number, name):
     assert ct.clip_name(session, number) == name
+
+
+# --- rate limit and half-finished guesses -------------------------------------------------------------
+
+class FlakyWhisper:
+    """Fails each clip `times` times with `error`, then answers."""
+
+    def __init__(self, error, times=1):
+        self.error, self.times, self.left, self.calls = error, times, {}, []
+
+    async def __call__(self, wav):
+        self.calls.append(wav.name)
+        n = self.left.setdefault(wav.name, self.times)
+        if n:
+            self.left[wav.name] = n - 1
+            raise self.error
+        return [{"text": "yes"}]
+
+
+class CountingPacer:
+    def __init__(self):
+        self.waits = 0
+
+    async def wait(self, calls=1):
+        self.waits += calls
+
+
+def one_clip(tmp_path):
+    index, _ = make(tmp_path, [rec("M02", "0001", "Yes")])
+    return ct.select(json.loads(index.read_text()), tmp_path)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("Whisper error 429: Rate limit reached"), ct.IncompleteGuesses("One Whisper guess failed")])
+def test_rate_limited_clip_is_retried_and_paced(tmp_path, error):
+    jobs, whisper, pacer = one_clip(tmp_path), FlakyWhisper(error, times=2), CountingPacer()
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, pacer=pacer, retry_delay=0))
+    assert out["failed"] == [] and len(whisper.calls) == 3 and pacer.waits == 3  # paced before every call
+    assert (tmp_path / "cache" / "M02" / "S1_0001.json").exists()
+
+
+def test_rate_limit_gives_up_after_the_retries(tmp_path):
+    jobs, whisper = one_clip(tmp_path), FlakyWhisper(RuntimeError("Whisper error 429"), times=99)
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, retries=2, retry_delay=0))
+    assert len(whisper.calls) == 3 and "429" in out["failed"][0]["error"]
+    assert not (tmp_path / "cache" / "M02" / "S1_0001.json").exists()
+
+
+def test_other_errors_are_not_retried(tmp_path):
+    jobs, whisper = one_clip(tmp_path), FlakyWhisper(RuntimeError("Whisper error 400: bad audio"))
+    out = asyncio.run(ct.fill(jobs, tmp_path / "cache", tmp_path, whisper, retry_delay=0))
+    assert len(whisper.calls) == 1 and out["failed"][0]["error"].startswith("RuntimeError: Whisper error 400")
+
+
+def test_a_failed_guess_marks_only_its_own_clip(monkeypatch):
+    """get_candidates logs a failed guess and carries on; that clip must not be cached as complete,
+    even while other clips run at the same time."""
+    from app.services import asr
+
+    async def fake_candidates(wav, language, prompt, languages=None):
+        await asyncio.sleep(0)  # let the other clip run in between
+        if wav.name == "bad.wav":
+            asr.logger.warning("One Whisper guess failed: %s", "Whisper error 429")
+        await asyncio.sleep(0)
+        return [asr.Transcript("yes", "en")]
+
+    monkeypatch.setattr(asr, "get_candidates", fake_candidates)
+    monkeypatch.setattr(asr, "_provider", lambda: ("url", "whisper-large-v3", "key"))
+    echo, _ = ct.whisper_transcriber(plain=False)
+
+    async def both():
+        return await asyncio.gather(echo(Path("bad.wav")), echo(Path("good.wav")), return_exceptions=True)
+
+    bad, good = asyncio.run(both())
+    assert isinstance(bad, ct.IncompleteGuesses) and "429" in str(bad)
+    assert good == [{"text": "yes", "readings": ["auto:en"], "language": "en", "avg_logprob": None, "no_speech_prob": None}]
+    assert ct.rate_limited(bad)
+
+
+def test_make_pacer():
+    assert ct.make_pacer(0) is None
+    pacer = ct.make_pacer(18)
+    assert pacer.rpm == 18 and type(pacer).__name__ == "Pacer"
