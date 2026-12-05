@@ -66,9 +66,9 @@ async def run(args) -> dict:
                         runner._settings_reset(NOISE_CLEANUP=mode, UPLOADS_DIR=str(session.workdir / "uploads"))
                         config = runner.config_name("echo")
                         key = f"{runner.clip_key(c.clip)}__{level}dB"
-                        res, hit = await runner.cached(config, key, lambda: session.echo(src, f"{key}-{mode}"))
-                        if not hit:
-                            await pacer.wait()
+                        calls = runner.CALLS["echo_noisy" if mode == "wiener" else "echo"]
+                        res, _ = await runner.cached(config, key, lambda: session.echo(src, f"{key}-{mode}"),
+                                                     pacer, calls)
                         row[mode] = {
                             "output": res.get("output", ""),
                             "kept": kept(res.get("output", ""), c.text, c.key_info),
@@ -95,7 +95,8 @@ async def run(args) -> dict:
     total_off = sum(s["off"] for s in summary.values())
     total_on = sum(s["on"] for s in summary.values())
     summary["all"] = {"clips": len(rows), "off": total_off, "on": total_on,
-                      "verdict": metrics.w1_verdict(total_on, total_off)}
+                      "verdict": metrics.w1_verdict(total_on, total_off),
+                      "errors": sum(bool(r["off"].get("error") or r["wiener"].get("error")) for r in rows)}
     return {"manifest_noise": manifest.get("noise"), "rows": rows, "summary": summary}
 
 
@@ -112,6 +113,10 @@ def table(report: dict) -> str:
         snr = s.get("measured_snr_median")
         lines.append(f"| {level}{'' if level == 'all' else ' dB'} | {n} | {s['off']} of {n} | {s['on']} of {n} | "
                      f"{s.get('on_from_cleaned_audio', '-')} | {'-' if snr is None else f'{snr:.1f} dB'} | {s['verdict']} |")
+    errors = report["summary"].get("all", {}).get("errors")
+    if errors:
+        lines.append(f"\n**{errors} run(s) failed (counted as not kept). Run the same command again to retry them "
+                     "before using these numbers.**")
     return "\n".join(lines) + "\n"
 
 
@@ -178,7 +183,8 @@ def main(argv=None) -> int:
     ap.add_argument("--levels", type=float, nargs="+", default=[10, 5, 0])
     ap.add_argument("--speakers", nargs="+")
     ap.add_argument("--limit", type=int, help="first N held-out clips per user")
-    ap.add_argument("--rpm", type=float, default=None)
+    ap.add_argument("--rpm", type=float, default=18,
+                    help="Whisper large-v3 calls per minute (Groq free tier: 20). Run ONE eval script at a time")
     ap.add_argument("--plot", action="store_true", help="also write eval/results/noise_spectrogram.png")
     ap.add_argument("--out", default=str(RESULTS / "noise_test.json"))
     args = ap.parse_args(argv)
@@ -192,7 +198,11 @@ def main(argv=None) -> int:
         f.write(md)
     print(md)
     if args.plot:
-        png = plot_spectrogram(report, args, out.parent / "noise_spectrogram.png")
+        try:
+            png = plot_spectrogram(report, args, out.parent / "noise_spectrogram.png")
+        except ImportError:
+            print("No spectrogram: matplotlib is not installed (uv pip install matplotlib). The results above are saved.")
+            return 0
         print(f"Spectrogram: {png}" if png else "No noisy clip needed cleaning; no spectrogram.")
     return 0
 

@@ -58,3 +58,8 @@ eval/cache/**
 !eval/cache/torgo/
 !eval/cache/torgo/.gitkeep
 
+
+# Eval outputs that contain TORGO audio or text (academic use only; keep local)
+eval/noisy/
+eval/results/*.json
+eval/results/voice_previews/

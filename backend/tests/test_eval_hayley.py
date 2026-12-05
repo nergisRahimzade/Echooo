@@ -115,6 +115,7 @@ def corpus(tmp_path, monkeypatch):
                          "split": "setup" if i < 2 else "heldout", "speaker": spk})
     (root / "labels.json").write_text(json.dumps(rows))
     monkeypatch.setattr(runner, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(runner, "RETRY_DELAY", 0)
     return root
 
 
@@ -172,7 +173,7 @@ def test_users_come_from_the_speaker_field(corpus):
 
 def test_baseline_counts_fixed_and_broke_and_caches(corpus, fake_ai, tmp_path):
     out = tmp_path / "results" / "baseline.json"
-    args = ["--labels", str(corpus / "labels.json"), "--clips-dir", str(corpus), "--out", str(out)]
+    args = ["--labels", str(corpus / "labels.json"), "--clips-dir", str(corpus), "--out", str(out), "--rpm", "0"]
     assert baseline.main(args) == 0
     report = json.loads(out.read_text())
     total = report["summary"]["total"]
@@ -199,7 +200,7 @@ def test_noise_test_compares_off_and_on_with_the_w1_rule(corpus, fake_ai, tmp_pa
                            "--levels", "5", "0", "--out", str(noisy)]) == 0
     out = tmp_path / "results" / "noise_test.json"
     assert noise_test.main(["--labels", str(corpus / "labels.json"), "--clips-dir", str(corpus), "--noisy", str(noisy),
-                            "--levels", "5", "0", "--out", str(out), "--plot"]) == 0
+                            "--levels", "5", "0", "--out", str(out), "--plot", "--rpm", "0"]) == 0
     s = json.loads(out.read_text())["summary"]
     # off: only clip 0002 is heard right; on: the cleaned copy adds the right sentence for 0003 too
     assert s["5"]["off"] == 2 and s["5"]["on"] == 4 and s["5"]["clips"] == 4
@@ -209,3 +210,54 @@ def test_noise_test_compares_off_and_on_with_the_w1_rule(corpus, fake_ai, tmp_pa
     assert (out.parent / "noise_spectrogram.png").stat().st_size > 10_000
     assert "| 5 dB | 4 | 2 of 4 | 4 of 4 |" in (out.parent / "noise_log.md").read_text()
     assert "NOISE_CLEANUP" not in os.environ  # the switch is put back afterwards
+
+
+# --- rate limits ------------------------------------------------------------------------------------
+
+def test_a_clip_with_a_failed_whisper_guess_is_retried_not_cached(corpus, fake_ai, monkeypatch, tmp_path):
+    """A 429 on one guess must not leave a wrong result in the cache."""
+    import logging
+
+    real = pipeline.get_candidates
+    failures = {"left": 2}
+
+    async def flaky(wav, language, prompt, languages=None):
+        if failures["left"]:
+            failures["left"] -= 1
+            logging.getLogger("echo.asr").warning("One Whisper guess failed: Whisper error 429: rate limit")
+        return await real(wav, language, prompt, languages)
+
+    monkeypatch.setattr(pipeline, "get_candidates", flaky)
+    out = tmp_path / "results" / "baseline.json"
+    args = ["--labels", str(corpus / "labels.json"), "--clips-dir", str(corpus), "--out", str(out), "--rpm", "0"]
+    assert baseline.main(args) == 0
+    total = json.loads(out.read_text())["summary"]["total"]
+    assert total["errors"] == 0 and total["echo_kept"] == 2  # retried, then the real answer
+    cached = list((tmp_path / "cache").rglob("*.json"))
+    assert all("error" not in json.loads(p.read_text()) for p in cached)
+
+
+def test_a_clip_that_keeps_failing_is_flagged_and_not_cached(corpus, fake_ai, monkeypatch, tmp_path):
+    import logging
+
+    async def always_429(wav, language, prompt, languages=None):
+        logging.getLogger("echo.asr").warning("One Whisper guess failed: Whisper error 429")
+        return []
+
+    monkeypatch.setattr(pipeline, "get_candidates", always_429)
+    out = tmp_path / "results" / "baseline.json"
+    assert baseline.main(["--labels", str(corpus / "labels.json"), "--clips-dir", str(corpus), "--out", str(out),
+                          "--rpm", "0", "--speakers", "M02"]) == 0
+    assert json.loads(out.read_text())["summary"]["total"]["errors"] == 2
+    assert "Run the same command again" in (out.parent / "baseline.md").read_text()
+    assert not list((tmp_path / "cache").glob("echo-*/*.json"))  # nothing wrong was kept
+
+
+def test_pacer_counts_calls_not_clips():
+    pacer = runner.Pacer(rpm=4)
+    run(pacer.wait(3))
+    assert len(pacer.times) == 3
+    start = __import__("time").monotonic()
+    run(pacer.wait(1))  # 4th call still fits in the minute
+    assert __import__("time").monotonic() - start < 1
+    assert len(pacer.times) == 4
