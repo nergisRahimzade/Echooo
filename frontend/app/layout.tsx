@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import OceanAmbient from "@/components/OceanAmbient";
 import { I18nProvider } from "@/lib/i18n";
 import { THEME_SCRIPT } from "@/lib/theme";
 
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <OceanAmbient />
         <I18nProvider>{children}</I18nProvider>
       </body>
     </html>
