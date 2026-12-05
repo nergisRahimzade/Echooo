@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 
 from bson import ObjectId
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from app.db import get_db
-from app.ids import require_user
+from app.auth import current_user, ensure_same_user
 from app.services import storage
 from app.services.audio import AudioError
 from app.services.voiceprint import fingerprint_upload
@@ -35,15 +35,17 @@ def resolve_language(requested: str | None, user: dict) -> str:
 
 @router.post("/enroll", status_code=201)
 async def enroll(
-    user_id: str = Form(...),
+    user_id: str | None = Form(None),  # ignored: the token decides
     phrase_text: str = Form(..., min_length=1, max_length=300),
     audio: UploadFile = File(...),
     phrase_id: str | None = Form(None, max_length=64),
     language: str | None = Form(None),
+    caller: dict = Depends(current_user),
 ) -> dict:
     """Save one enrollment recording together with the sentence it was meant to be."""
     db = get_db()
-    user = await require_user(db, user_id)
+    ensure_same_user(user_id, caller)
+    user, user_id = caller, str(caller["_id"])
     lang = resolve_language(language, user)
     text = phrase_text.strip()
     if not text:
@@ -79,10 +81,11 @@ async def enroll(
 
 
 @router.get("/enroll", response_model=list[SampleOut])
-async def list_samples(user_id: str = Query(...)) -> list[SampleOut]:
+async def list_samples(user_id: str | None = Query(None), caller: dict = Depends(current_user)) -> list[SampleOut]:
     """A user's enrollment samples, oldest first (used to show progress and resume)."""
     db = get_db()
-    await require_user(db, user_id)
+    ensure_same_user(user_id, caller)
+    user_id = str(caller["_id"])
     cursor = db.enrollment_samples.find({"user_id": user_id}).sort("created_at", 1)
     return [
         SampleOut(

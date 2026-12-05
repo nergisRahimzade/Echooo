@@ -54,6 +54,10 @@ async def ensure_schema(db: AsyncDatabase) -> None:
         if name not in existing:
             await db.create_collection(name)
 
+    # Every authenticated request finds its caller by token hash (S1.1). Sparse: users created
+    # before tokens existed have none until one is issued.
+    await db.users.create_index([("token_hash", ASCENDING)], unique=True, sparse=True)
+
     # Almost every query is "things that belong to this user".
     for name in ("enrollment_samples", "personal_words", "utterances"):
         await db[name].create_index([("user_id", ASCENDING)])
