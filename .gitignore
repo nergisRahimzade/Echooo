@@ -48,6 +48,11 @@ eval/clips/
 eval/noise/
 eval/torgo/
 
+# TORGO dataset copy and its prompt files (academic use only; keep local)
+archive/
+archive.zip
+torgo_prompts/
+
 # Cached Whisper outputs on TORGO (dataset-derived; keep local)
 eval/cache/**
 !eval/cache/torgo/
