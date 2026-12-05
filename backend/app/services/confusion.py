@@ -17,7 +17,7 @@ import logging
 import math
 from collections import Counter
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -33,6 +33,11 @@ DEFAULT_PRIOR_PATH = Path(__file__).resolve().parents[3] / "data" / "prior_torgo
 # Share of P_pop spread evenly over every symbol, so sounds the prior never saw (e.g. Turkish
 # sounds, since TORGO is English) still have a finite cost.
 UNIFORM_SHARE = 0.01
+# Equal starting counts for every *mistake*, but a sound is usually heard as itself. Without
+# this, P(N | N) would equal P(M | N): every alignment step would cost the same and distances
+# would only reward short sentences. Used for sounds the prior has no row for (no prior, or
+# Turkish sounds against the English TORGO prior).
+FALLBACK_MATCH = 0.7
 
 Pair = tuple[str, str]
 Counts = dict[str, dict[str, float]]
@@ -47,14 +52,19 @@ class Prior:
     rows: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     source: str = "uniform"  # "torgo", "uniform" or "none"
 
-    @property
+    # Computed once per prior: p_pop runs inside the reranker's distance loops.
+    @cached_property
     def symbols(self) -> frozenset[str]:
         seen = {s for p, row in self.rows.items() for s in (p, *row)}
         return frozenset(set(ARPABET) | set(TURKISH_PHONEMES) | seen | {GAP})
 
+    @cached_property
+    def _insert_columns(self) -> frozenset[str]:
+        return self.symbols - {GAP}
+
     def columns(self, p: str) -> frozenset[str]:
         """Every q that p can turn into (GAP -> GAP is not an edit)."""
-        return self.symbols - {GAP} if p == GAP else self.symbols
+        return self._insert_columns if p == GAP else self.symbols
 
     def p_pop(self, p: str, q: str) -> float:
         cols = self.columns(p)
@@ -62,15 +72,25 @@ class Prior:
             return 0.0
         uniform = 1.0 / len(cols)
         row = self.rows.get(p)
-        if not row:
-            return uniform
-        return (1 - UNIFORM_SHARE) * row.get(q, 0.0) + UNIFORM_SHARE * uniform
+        if row:
+            return (1 - UNIFORM_SHARE) * row.get(q, 0.0) + UNIFORM_SHARE * uniform
+        return self._fallback(p, q, cols)
+
+    @staticmethod
+    def _fallback(p: str, q: str, cols: frozenset[str]) -> float:
+        """No data for p: heard as itself with FALLBACK_MATCH, every mistake equally likely."""
+        if p == GAP or p not in cols:
+            return 1.0 / len(cols)  # insertions (or an unknown sound): nothing to favour
+        if q == p:
+            return FALLBACK_MATCH
+        return (1 - FALLBACK_MATCH) / (len(cols) - 1)
 
 
 def load_prior(path: Path | str | None = None, mode: str | None = None) -> Prior:
     """Load data/prior_torgo.json (L2).
 
-    mode "none" (setting PRIOR=none) gives equal starting counts; so does a missing file.
+    mode "none" (setting PRIOR=none) gives equal starting counts; so does a missing file or
+    L2's own fallback file. "Equal" means every mistake equally likely (see FALLBACK_MATCH).
     """
     if mode is None:
         from app.config import get_settings
@@ -83,6 +103,8 @@ def load_prior(path: Path | str | None = None, mode: str | None = None) -> Prior
         logger.warning("No TORGO prior at %s; using equal starting counts.", path)
         return Prior(source="uniform")
     doc = json.loads(path.read_text(encoding="utf-8"))
+    if doc.get("source") == "uniform":  # L2's fallback file: no TORGO data in it
+        return Prior(source="uniform")
     rows = doc.get("prob") or {}
     for p, row in rows.items():
         if not math.isclose(sum(row.values()), 1.0, abs_tol=1e-6):
@@ -124,12 +146,17 @@ class ConfusionModel:
     counts: Counts
     prior: Prior
     kappa: float = KAPPA
+    # A snapshot: costs are remembered, so load a new model after the counts change.
+    _costs: dict[Pair, float] = field(default_factory=dict, repr=False, compare=False)
 
     def prob(self, p: str, q: str) -> float:
         return prob(p, q, self.counts, self.prior, self.kappa)
 
     def cost(self, p: str, q: str) -> float:
-        return cost(p, q, self.counts, self.prior, self.kappa)
+        c = self._costs.get((p, q))
+        if c is None:
+            c = self._costs[(p, q)] = cost(p, q, self.counts, self.prior, self.kappa)
+        return c
 
 
 # --- Turning sentences into counts -----------------------------------------------------
