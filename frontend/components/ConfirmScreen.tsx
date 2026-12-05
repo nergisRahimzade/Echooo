@@ -40,7 +40,7 @@ import { playPrompt } from "@/lib/prompts";
 import { currentSessionId } from "@/lib/session";
 
 const BIG =
-  "flex min-h-24 w-full items-center justify-center gap-3 rounded-3xl px-4 text-2xl font-bold shadow-lg transition active:scale-95 disabled:opacity-40 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "flex min-h-24 w-full items-center justify-center gap-3 rounded-3xl px-4 text-2xl font-bold shadow-lg transition motion-safe:active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /** Translate a key under "confirm" in locales/*.json. */
 type Tr = (key: string, vars?: Record<string, string | number>) => string;
@@ -122,7 +122,7 @@ export default function ConfirmScreen({ mode }: { mode?: ConfirmApiMode }) {
               data-testid="playing-marker"
               className={`flex w-full items-center justify-center gap-4 rounded-3xl bg-success p-6 text-3xl font-bold text-success-foreground ${s.kind === "playing" ? "motion-safe:animate-pulse" : ""}`}
             >
-              {s.kind === "playing" ? <Volume2 aria-hidden className="h-12 w-12" /> : <Loader2 aria-hidden className="h-12 w-12 animate-spin" />}
+              {s.kind === "playing" ? <Volume2 aria-hidden className="h-12 w-12" /> : <Loader2 aria-hidden className="h-12 w-12 motion-safe:animate-spin" />}
               {s.kind === "playing" ? tr("playing") : tr("approvedLoading")}
               {api.kind === "mock" && <span className="text-base font-semibold">{tr("mockVoice")}</span>}
             </div>
@@ -182,7 +182,7 @@ function Sentence({ cur, tr }: { cur: Current; tr: Tr }) {
   const p = provenance(cur);
   return (
     <div className="flex w-full flex-col items-center gap-3 text-center">
-      <p className="text-4xl font-bold leading-tight sm:text-5xl" lang={cur.version.language} data-testid="candidate-sentence">
+      <p className="text-4xl font-bold leading-tight [overflow-wrap:anywhere] sm:text-5xl" lang={cur.version.language} data-testid="candidate-sentence">
         {cur.version.text}
       </p>
       <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-lg" data-testid="provenance">
@@ -220,13 +220,13 @@ function ReviewButtons(props: {
         {tr("hearHelp")}
       </p>
       <button type="button" onClick={props.onConfirm} disabled={props.busy} className={`${BIG} bg-success text-success-foreground`} data-testid="confirm">
-        {props.waiting === "confirm" ? <Loader2 aria-hidden className="h-10 w-10 animate-spin" /> : <Check aria-hidden className="h-10 w-10" />}
+        {props.waiting === "confirm" ? <Loader2 aria-hidden className="h-10 w-10 motion-safe:animate-spin" /> : <Check aria-hidden className="h-10 w-10" />}
         {props.waiting === "confirm" ? tr("confirming") : tr("confirm")}
       </button>
       <div className="grid grid-cols-2 gap-4">
         {/* Fix and Cancel stay available while Confirm is pending: the late Confirm reply is then ignored. */}
         <button type="button" onClick={props.onFix} disabled={props.waiting === "fix"} className={`${BIG} bg-primary text-primary-foreground`} data-testid="fix">
-          {props.waiting === "fix" ? <Loader2 aria-hidden className="h-9 w-9 animate-spin" /> : <Pencil aria-hidden className="h-9 w-9" />}
+          {props.waiting === "fix" ? <Loader2 aria-hidden className="h-9 w-9 motion-safe:animate-spin" /> : <Pencil aria-hidden className="h-9 w-9" />}
           {props.waiting === "fix" ? tr("saving") : tr("fix")}
         </button>
         <button type="button" onClick={props.onCancel} className={`${BIG} bg-danger text-danger-foreground`} data-testid="cancel">
@@ -267,7 +267,7 @@ function FixPanel({
             role="radio"
             aria-checked={mode === m}
             onClick={() => onMode(m)}
-            className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-4 p-2 text-lg font-semibold transition active:scale-95 ${mode === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface"}`}
+            className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-4 p-2 text-lg font-semibold transition motion-safe:active:scale-95 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary ${mode === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface"}`}
           >
             <Icon aria-hidden className="h-8 w-8" /> {tr(key)}
           </button>
@@ -297,7 +297,7 @@ function FixPanel({
               onChange={(e) => setText(e.target.value)}
               rows={3}
               maxLength={500}
-              className="rounded-2xl border-2 border-border bg-surface p-4 text-2xl outline-none focus:border-primary"
+              className="rounded-2xl border-2 border-border bg-surface p-4 text-2xl outline-none focus:border-primary focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
               data-testid="fix-text"
             />
           </label>
