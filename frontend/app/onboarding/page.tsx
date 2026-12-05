@@ -8,6 +8,7 @@ import Flag, { type FlagCode } from "@/components/Flag";
 import Header from "@/components/Header";
 import SpeakButton from "@/components/SpeakButton";
 import UsageGuide from "@/components/UsageGuide";
+import WhaleWelcome from "@/components/WhaleWelcome";
 import { ApiError, createUser, getDemoUser } from "@/lib/api";
 import { saveToken, saveUser, speakingLanguage, type MainLanguage } from "@/lib/user";
 import { translate, useI18n } from "@/lib/i18n";
@@ -63,10 +64,14 @@ export default function OnboardingPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Header />
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-4 py-8">
+      {/* Header and form sit above the whale backdrop's canvases (z-0..2). */}
+      <div className="relative z-[3]">
+        <Header />
+      </div>
+      {/* Top padding leaves open water above the heading for the whale to circle in. */}
+      <main className="relative z-[3] mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-4 pb-32 pt-[clamp(140px,22vh,210px)]">
         <div>
-          <h1 className="text-3xl font-bold">{t("onboarding.title")}</h1>
+          <WhaleWelcome title={t("onboarding.title")} className="text-3xl font-bold sm:text-4xl" />
           <p className="mt-2 text-lg text-muted">{t("onboarding.helperNote")}</p>
         </div>
 
@@ -96,7 +101,7 @@ export default function OnboardingPage() {
                     aria-pressed={selected}
                     onClick={() => chooseLanguage(l.value)}
                     className={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-4 px-2 py-3 transition active:scale-95 ${
-                      selected ? "border-primary bg-primary/10" : "border-border bg-surface"
+                      selected ? "border-primary bg-[color-mix(in_srgb,var(--primary)_10%,var(--surface))]" : "border-border bg-surface"
                     }`}
                   >
                     <span className="flex gap-1">

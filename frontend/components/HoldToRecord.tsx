@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Hand, Loader2, Mic, MicOff, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Hand, Loader2, MicOff } from "lucide-react";
+import { drawRing, newRingState, sampleRing } from "@/lib/micRing";
 import { useRecorder, type Recording } from "@/lib/useRecorder";
 import { useT } from "@/lib/i18n";
 import { unlockAudio } from "@/lib/voice";
@@ -12,8 +13,12 @@ function formatTime(ms: number): string {
 }
 
 /**
- * The big record button: tap once to start, tap again to stop.
+ * The big round record button: tap once to start, tap again to stop.
  * Keyboard / switch access: Space or Enter works the same way.
+ *
+ * Dec 5 redesign (mic-visualizer live demo): a round mic with an audio-reactive ring of short
+ * bars around it, no glow, a red dot while recording. The ring is drawn on a canvas straight from
+ * the mic analyser every frame (lib/micRing.ts); under reduced motion it is one steady ring.
  */
 export default function HoldToRecord({
   onRecorded,
@@ -24,7 +29,7 @@ export default function HoldToRecord({
 }) {
   const t = useT();
   const [tooShort, setTooShort] = useState(false);
-  const { status, level, elapsedMs, start, stop, isRecording } = useRecorder({
+  const { status, elapsedMs, start, stop, getAnalyser, isRecording } = useRecorder({
     onRecorded,
     onTooShort: () => setTooShort(true),
   });
@@ -69,36 +74,55 @@ export default function HoldToRecord({
           ? t("recorder.recordingTap")
           : t("recorder.tapToTalk");
 
-  const Icon = blocked && !disabled ? MicOff : busy ? Loader2 : isRecording ? Square : Mic;
+  const showBlocked = blocked && !disabled;
 
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-4">
-      <div className="relative w-full" data-guide="record">
-        {/* Level halo: grows with the loudness of the voice */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-3xl bg-primary/30 transition-transform duration-75"
-          style={{ transform: `scale(${isRecording ? 1.02 + level * 0.12 : 1})` }}
-        />
+    <div className="flex w-full max-w-md flex-col items-center gap-2">
+      <MicRing recording={isRecording} getAnalyser={getAnalyser}>
         <button
           type="button"
           aria-label={label}
           aria-pressed={isRecording}
           data-testid="record-button"
           data-recording={isRecording}
+          data-guide="record"
           disabled={blocked}
           onClick={toggle}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
           onContextMenu={(e) => e.preventDefault()}
-          className={`relative flex min-h-[180px] w-full flex-col items-center justify-center gap-3 rounded-3xl px-6 py-8 shadow-lg transition focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:opacity-50 ${
-            isRecording ? "scale-[0.98] bg-danger text-danger-foreground" : "bg-primary text-primary-foreground"
-          } ${tooShort ? "animate-shake" : ""}`}
+          className={`relative grid h-full w-full place-items-center rounded-full text-primary-foreground focus-visible:outline-4 focus-visible:outline-offset-[6px] focus-visible:outline-primary disabled:opacity-50 motion-safe:active:scale-95 ${tooShort ? "animate-shake" : ""}`}
         >
-          <Icon aria-hidden className={`h-16 w-16 ${busy ? "animate-spin" : ""}`} strokeWidth={2.5} />
-          <span className="text-2xl font-semibold">{label}</span>
+          {/* The disc pulses with loud speech; the button (the tap target) itself stays still. */}
+          <span
+            aria-hidden
+            className="absolute inset-0 rounded-full bg-primary shadow-md transition-transform duration-75"
+            style={{ transform: "scale(var(--mic-scale, 1))" }}
+          />
+          {showBlocked ? (
+            <MicOff aria-hidden className="relative h-1/2 w-1/2" strokeWidth={2.5} />
+          ) : busy ? (
+            <Loader2 aria-hidden className="relative h-1/2 w-1/2 animate-spin" strokeWidth={2.5} />
+          ) : (
+            <svg viewBox="28 26 44 44" aria-hidden className="relative h-[48%] w-[48%]">
+              <path
+                fill="currentColor"
+                d="M42,34 A8,8 0 0,1 58,34 L58,48 A8,8 0 0,1 42,48 Z M66.9,46.7 A17.1,17.1 0 0,1 33.1,46.7 A2.1,2.1 0 0,1 37.3,46.0 A12.9,12.9 0 0,0 62.7,46.0 A2.1,2.1 0 0,1 66.9,46.7 Z M47.9,59 L52.1,59 L52.1,68 A2.1,2.1 0 0,1 47.9,68 Z"
+              />
+            </svg>
+          )}
+          {isRecording && (
+            <span aria-hidden className="absolute right-[9%] top-[9%] h-[16%] w-[16%] rounded-full border-[3px] border-background bg-danger" />
+          )}
         </button>
-      </div>
+      </MicRing>
+
+      <span className="text-center text-2xl font-semibold" aria-hidden>
+        {label}
+      </span>
+      <span className={`font-mono text-xl tabular-nums text-muted ${isRecording ? "" : "invisible"}`} role="timer" aria-live="off" aria-hidden={!isRecording}>
+        {formatTime(elapsedMs)}
+      </span>
 
       {tooShort && (
         <p role="status" className="flex items-center gap-2 text-lg font-semibold text-danger" data-testid="too-short">
@@ -106,20 +130,79 @@ export default function HoldToRecord({
           {t("recorder.speakLonger")}
         </p>
       )}
+    </div>
+  );
+}
 
-      {/* Timer + level bar (visible while recording) */}
-      <div className={`flex w-full items-center gap-4 ${isRecording ? "" : "invisible"}`} aria-hidden={!isRecording}>
-        <span className="min-w-16 font-mono text-2xl tabular-nums" role="timer" aria-live="off">
-          {formatTime(elapsedMs)}
-        </span>
-        <div className="h-4 flex-1 overflow-hidden rounded-full bg-border">
-          <div
-            data-testid="level-bar"
-            className="h-full rounded-full bg-danger transition-[width] duration-75"
-            style={{ width: `${level * 100}%` }}
-          />
-        </div>
-      </div>
+/** Button fraction of the ring's square (the button is 42% wide, 143 px on a 340 px stage). */
+const BUTTON = 0.42;
+
+/** The square stage: canvas ring behind, round button centred on top. */
+function MicRing({
+  recording,
+  getAnalyser,
+  children,
+}: {
+  recording: boolean;
+  getAnalyser: () => AnalyserNode | null;
+  children: React.ReactNode;
+}) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!stage || !canvas || !ctx) return;
+    const reducedMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const st = newRingState(performance.now());
+    let raf = 0;
+
+    const fit = () => {
+      const r = canvas.getBoundingClientRect();
+      const d = window.devicePixelRatio || 1;
+      canvas.width = Math.round(r.width * d);
+      canvas.height = Math.round(r.height * d);
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    const frame = (now: number) => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const color = getComputedStyle(stage).getPropertyValue("--primary").trim() || "#22408f";
+      const mode = !recording ? "idle" : reducedMq.matches ? "reduced" : "live";
+      if (recording) sampleRing(st, getAnalyser(), now);
+      const scale = drawRing(ctx, w, h, (w * BUTTON) / 2, color, mode, st, now);
+      stage.style.setProperty("--mic-scale", String(scale));
+      if (recording) raf = requestAnimationFrame(frame);
+    };
+    const redraw = () => {
+      fit();
+      if (!recording) frame(performance.now());
+    };
+
+    redraw();
+    if (recording) raf = requestAnimationFrame(frame);
+    // Idle ring: redraw only when the size or the theme colours change.
+    const ro = new ResizeObserver(redraw);
+    ro.observe(canvas);
+    const mo = new MutationObserver(redraw);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    dark.addEventListener("change", redraw);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      mo.disconnect();
+      dark.removeEventListener("change", redraw);
+      stage.style.setProperty("--mic-scale", "1");
+    };
+  }, [recording, getAnalyser]);
+
+  return (
+    <div ref={stageRef} className="relative aspect-square w-[min(80vw,340px)]">
+      <canvas ref={canvasRef} aria-hidden data-testid="mic-ring" className="pointer-events-none absolute inset-0 h-full w-full" />
+      <div className="absolute left-1/2 top-1/2 aspect-square w-[42%] -translate-x-1/2 -translate-y-1/2">{children}</div>
     </div>
   );
 }
