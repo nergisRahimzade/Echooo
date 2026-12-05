@@ -10,7 +10,10 @@ Which clips:
   * only TORGO's 8 dysarthric speakers (prior + test), status "matched", prompt read aloud
     (non-verbal tasks, picture descriptions and "xxx" are skipped: the same cleaning as
     eval/torgo_labels.py, so 'tear [as in ...]' keeps the word "tear");
-  * one recording per prompt: the head mic, or the array mic when the head-mic file is missing or empty.
+  * one recording per prompt: the head mic, or the array mic when the head-mic file is missing or
+    unusable. Usable = a readable WAV of 0.3 to 30 seconds: shorter files are cut-off recordings
+    (M05 session 2 has 30 of 9-60 ms) and longer ones are a mic left running (a 3-minute "no"), so
+    Whisper's text would not be the prompt and L2 would count made-up errors.
 
 Whisper: the guesses Echo makes for a new user (app.services.asr.get_candidates, language forced to
 English, no personal hint), or one plain call with --plain (temperature 0, no hint).
@@ -37,6 +40,7 @@ import argparse
 import asyncio
 import json
 import sys
+import wave
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -56,6 +60,7 @@ DEFAULT_CACHE_DIR = prior_torgo.DEFAULT_CACHE_DIR
 DEFAULT_INDEX = REPO_DIR / "torgo_prompts" / "archive_prompts.json"
 DEFAULT_ARCHIVE = REPO_DIR / "archive"
 MIC_ORDER = ("headMic", "arrayMic")
+MIN_SECONDS, MAX_SECONDS = 0.3, 30.0  # outside this, the recording is not one read-aloud prompt
 
 # path to a wav -> the guesses, each {"text": ..., anything else worth keeping}
 Transcriber = Callable[[Path], Awaitable[list[dict]]]
@@ -82,8 +87,22 @@ def cache_path(cache_dir: Path, job: Job) -> Path:
     return cache_dir / job.speaker / f"{job.clip}.json"
 
 
+def seconds(wav: Path) -> float | None:
+    """Length of a WAV file, or None when it is missing, empty or not a readable WAV."""
+    try:
+        with wave.open(str(wav)) as w:
+            return w.getnframes() / w.getframerate()
+    except (OSError, EOFError, wave.Error, ZeroDivisionError):
+        return None
+
+
+def usable(wav: Path) -> bool:
+    length = seconds(wav)
+    return length is not None and MIN_SECONDS <= length <= MAX_SECONDS
+
+
 def select(records: Iterable[dict], root: Path, speakers: Iterable[str] = SPEAKERS, limit: int | None = None) -> list[Job]:
-    """One job per (speaker, session, prompt number): verbal prompt, head mic first, non-empty wav."""
+    """One job per (speaker, session, prompt number): verbal prompt, head mic first, usable audio."""
     wanted = set(speakers)
     best: dict[tuple[str, int, str], dict] = {}
     for r in records:
@@ -91,11 +110,10 @@ def select(records: Iterable[dict], root: Path, speakers: Iterable[str] = SPEAKE
             continue
         if clean_prompt(r.get("prompt") or "") is None:
             continue
-        wav = root / r["wav"]
-        if not wav.is_file() or wav.stat().st_size == 0:
-            continue
         key = (r["speaker"], r.get("session") or 0, r["number"])
-        if key not in best or MIC_ORDER.index(r["mic"]) < MIC_ORDER.index(best[key]["mic"]):
+        if key in best and MIC_ORDER.index(best[key]["mic"]) < MIC_ORDER.index(r["mic"]):
+            continue  # a usable recording from a better mic is already chosen
+        if usable(root / r["wav"]):
             best[key] = r
 
     jobs, per_speaker = [], Counter()

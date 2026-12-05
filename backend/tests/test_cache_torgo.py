@@ -3,6 +3,7 @@ import asyncio
 import importlib.util
 import json
 import sys
+import wave
 from pathlib import Path
 
 import pytest
@@ -23,18 +24,29 @@ prior_torgo = sys.modules["prior_torgo"]
 run_eval = load("run_eval")
 
 
-def rec(speaker, number, prompt, mic="headMic", session=1, status="matched", size=10):
+def rec(speaker, number, prompt, mic="headMic", session=1, status="matched", secs=1.0):
+    """secs=0: a 0-byte file (TORGO's empty audio)."""
     folder = f"wav_{mic}_{speaker}S{session}"
     return {"speaker": speaker, "session": session, "mic": mic, "number": number, "prompt": prompt,
-            "status": status, "wav": f"archive/X/{folder}/{folder}_{number}.wav", "_size": size}
+            "status": status, "wav": f"archive/X/{folder}/{folder}_{number}.wav", "_secs": secs}
+
+
+def write_wav(path, secs, rate=100):
+    with wave.open(str(path), "wb") as w:  # a tiny rate keeps a 40-second test file small
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
+        w.writeframes(bytes(2) * round(secs * rate))
 
 
 def make(tmp_path, records):
-    """Write the wavs (size 0 = empty audio) and the index; return (index path, archive path)."""
+    """Write the wavs and the index; return (index path, archive path)."""
     for r in records:
         wav = tmp_path / r["wav"]
         wav.parent.mkdir(parents=True, exist_ok=True)
-        wav.write_bytes(b"x" * r.pop("_size"))
+        secs = r.pop("_secs")
+        if secs:
+            write_wav(wav, secs)
+        else:
+            wav.write_bytes(b"")
     index = tmp_path / "torgo_prompts" / "archive_prompts.json"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps(records), encoding="utf-8")
@@ -62,7 +74,7 @@ def test_select_keeps_one_verbal_recording_per_prompt(tmp_path):
     records = [
         rec("M02", "0001", "Yes"),
         rec("M02", "0001", "Yes", mic="arrayMic"),  # same prompt: head mic wins
-        rec("M02", "0002", "The quick brown fox", size=0),  # head-mic file empty ...
+        rec("M02", "0002", "The quick brown fox", secs=0),  # head-mic file empty ...
         rec("M02", "0002", "The quick brown fox", mic="arrayMic"),  # ... so the array mic is used
         rec("M02", "0003", "[say Ah-P-Eee repeatedly]"),  # non-verbal
         rec("M02", "0004", "input/images/sink.jpg"),  # picture description
@@ -81,6 +93,26 @@ def test_select_keeps_one_verbal_recording_per_prompt(tmp_path):
         ("S2_0001", "No", "headMic", "word"),
     ]
     assert jobs[2].raw_prompt.startswith("tear [as in")
+
+
+def test_select_skips_cut_off_and_runaway_recordings(tmp_path):
+    records = [
+        rec("M05", "0001", "walk", secs=0.01),  # cut off, no other copy: dropped
+        rec("M05", "0002", "dice", secs=0.05),  # cut off on the head mic ...
+        rec("M05", "0002", "dice", mic="arrayMic", secs=1.2),  # ... the array mic has it
+        rec("F03", "0118", "no", secs=194),  # mic left running ...
+        rec("F03", "0118", "no", mic="arrayMic", secs=1.5),  # ... the array copy is fine
+        rec("M01", "0180", "hill", secs=180),  # no other copy: dropped
+        rec("M02", "0001", "Yes", mic="arrayMic"),  # array listed first, head mic still wins
+        rec("M02", "0001", "Yes"),
+    ]
+    index, _ = make(tmp_path, records)
+    (tmp_path / records[-1]["wav"]).with_name("not_a_wav.wav").write_bytes(b"RIFF junk")
+    jobs = ct.select(json.loads(index.read_text()), tmp_path)
+    assert [(j.speaker, j.clip, j.mic) for j in jobs] == [("F03", "S1_0118", "arrayMic"), ("M02", "S1_0001", "headMic"), ("M05", "S1_0002", "arrayMic")]
+    assert ct.seconds(tmp_path / records[-1]["wav"]) == 1.0
+    junk = (tmp_path / records[-1]["wav"]).with_name("not_a_wav.wav")
+    assert ct.seconds(junk) is None and ct.seconds(tmp_path / "missing.wav") is None and not ct.usable(junk)
 
 
 def test_select_filters_speakers_and_limits_per_speaker(tmp_path):
