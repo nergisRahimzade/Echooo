@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#22408f"/>
+  <g fill="none" stroke="#f6f5f1" stroke-width="36" stroke-linecap="round">
+    <line x1="136" y1="216" x2="136" y2="296"/>
+    <line x1="206" y1="156" x2="206" y2="356"/>
+    <line x1="276" y1="196" x2="276" y2="316"/>
+    <line x1="346" y1="126" x2="346" y2="386"/>
+  </g>
+</svg>

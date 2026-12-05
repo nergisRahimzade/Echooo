@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+/*
+  Echo colour tokens, taken from the Echo slideshow: paper grey, royal blue, navy ink, sage.
+  Soft on purpose (no pure white or pure black backgrounds), but every text pair still passes
+  WCAG AA (body text 12:1 or more, buttons 5:1 or more): many users have tired eyes or low vision.
+  Use them in Tailwind as bg-background, text-foreground, bg-primary, etc.
+  Light theme by default; dark when the user picks it in Settings (<html data-theme="dark">),
+  or when the device is in dark mode and the user hasn't picked light.
+*/
+:root {
+  color-scheme: light;
+  --background: #ecebe6;
+  --surface: #f6f5f1;
+  --foreground: #141b33;
+  --muted: #4f566a;
+  --border: #c9ccd3;
+  --primary: #22408f;
+  --primary-foreground: #f6f5f1;
+  --success: #2b6b5f;
+  --success-foreground: #f6f5f1;
+  --danger: #a8323a;
+  --danger-foreground: #f6f5f1;
+}
+
+/* Usage guide: a light card on a dimmed navy screen in both themes (the dim makes everything
+   else dark, so the card, its text and the ring keep the same colours in light and dark). */
+:root {
+  --guide-card: #f6f5f1;
+  --guide-ink: #141b33;
+  --guide-muted: #4f566a;
+  --guide-line: #c9ccd3;
+  --guide-accent: #22408f;
+  --guide-accent-ink: #f6f5f1;
+  --guide-ring: #8fa7ee;
+  --guide-ring-soft: rgb(143 167 238 / 0.28);
+  --guide-dim: rgb(12 17 36 / 0.72);
+}
+
+/* Dark colours: picked in Settings, or (next rule, same values: keep both in sync) from the device. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #141a2e;
+  --surface: #1d2540;
+  --foreground: #e9eaef;
+  --muted: #a7aec3;
+  --border: #343e60;
+  --primary: #8fa7ee;
+  --primary-foreground: #111730;
+  --success: #7fc6b8;
+  --success-foreground: #111730;
+  --danger: #f08c8c;
+  --danger-foreground: #111730;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #141a2e;
+  --surface: #1d2540;
+  --foreground: #e9eaef;
+  --muted: #a7aec3;
+  --border: #343e60;
+  --primary: #8fa7ee;
+  --primary-foreground: #111730;
+  --success: #7fc6b8;
+  --success-foreground: #111730;
+  --danger: #f08c8c;
+  --danger-foreground: #111730;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-guide-card: var(--guide-card);
+  --color-guide-ink: var(--guide-ink);
+  --color-guide-muted: var(--guide-muted);
+  --color-guide-line: var(--guide-line);
+  --color-guide-accent: var(--guide-accent);
+  --color-guide-accent-ink: var(--guide-accent-ink);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --animate-shake: shake 0.45s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-10px); }
+  40%, 80% { transform: translateX(10px); }
+}
+
+@keyframes wave {
+  0%, 100% { height: 30%; }
+  50% { height: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake { animation: none; }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Keyboard and switch-access users must always see where they are: one thick, high-contrast
+   ring on every interactive element (mouse and touch users never see it). */
+:where(button, a, input, textarea, [role="radio"], [role="checkbox"], [tabindex]):focus-visible {
+  outline: 4px solid var(--primary);
+  outline-offset: 3px;
+}
+
+/* Long-press on a phone must not open the text-selection or context menu on our buttons. */
+button {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}

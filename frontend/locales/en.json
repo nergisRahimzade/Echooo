@@ -1,0 +1,354 @@
+{
+  "common": {
+    "loading": "Loading",
+    "tryAgain": "Try again",
+    "somethingWrong": "Something went wrong. Please try again.",
+    "readAloud": "Read aloud",
+    "close": "Close",
+    "home": "Home",
+    "play": "Play recording",
+    "pause": "Pause",
+    "thinking": "Thinking"
+  },
+  "nav": {
+    "talk": "Talk",
+    "enroll": "Teach Echo your voice",
+    "words": "Names and places",
+    "settings": "Settings",
+    "main": "Main"
+  },
+  "health": {
+    "checking": "Checking server",
+    "offline": "Server offline",
+    "ok": "Server and database connected",
+    "dbProblem": "Server online, database {db}"
+  },
+  "onboarding": {
+    "title": "Welcome to Echo",
+    "helperNote": "A family member or helper can fill this in.",
+    "name": "Name",
+    "language": "Language",
+    "both": "Both",
+    "consentAloud": "Read consent aloud",
+    "continue": "Continue",
+    "consent": "Echo records your voice to learn how you speak. Your recordings are kept only for you, are never used for anyone else without your permission, and you can delete all of them with one button at any time.",
+    "agree": "I agree"
+  },
+  "recorder": {
+    "tapToTalk": "Tap to talk",
+    "recordingTap": "Recording, tap to stop",
+    "micBlocked": "Microphone blocked",
+    "unsupported": "Recording not supported in this browser",
+    "speakLonger": "Speak a little longer"
+  },
+  "enroll": {
+    "loadError": "Could not load the phrases.",
+    "saveError": "Saving failed. Please try again.",
+    "start": "Start",
+    "skip": "Skip this phrase",
+    "hearAgain": "Hear the phrase again",
+    "recordAgain": "Record again",
+    "listen": "Listen to your recording",
+    "saveNext": "Save and go to the next phrase",
+    "addWords": "Add names and places",
+    "recordAllAgain": "Record the phrases again",
+    "progress": "{done} of {total} phrases recorded",
+    "heading": "Echo: teach Echo your voice"
+  },
+  "words": {
+    "title": "Names and places",
+    "person": "Person",
+    "place": "Place",
+    "pet": "Pet",
+    "other": "Other",
+    "add": "Add",
+    "list": "Saved names and places",
+    "record": "Record how you say {word}",
+    "recordAgain": "Record {word} again",
+    "delete": "Delete {word}",
+    "loadError": "Could not load the words.",
+    "saveError": "Could not save the word.",
+    "deleteError": "Could not delete the word.",
+    "recordError": "Could not save the recording.",
+    "tabs": "Kinds of names",
+    "empty": "Nothing saved in this tab yet.",
+    "inputs": {
+      "person": "Name of a person",
+      "place": "Name of a place",
+      "pet": "Name of a pet",
+      "other": "Another word"
+    },
+    "placeholders": {
+      "person": "Jessica, Zeynep…",
+      "place": "Sacramento, Kadıköy…",
+      "pet": "Max, Pamuk…",
+      "other": "Coffee, çay…"
+    }
+  },
+  "talk": {
+    "newConversation": "Start a new conversation",
+    "sayAgain": "Say it again",
+    "wrong": "That is wrong",
+    "hearGuess": "Hear Echo's guess again",
+    "no": "No, that is wrong",
+    "yes": "Yes, that is right",
+    "askHelper": "Ask a helper to type it",
+    "helperQuestion": "What did they mean?",
+    "saveAndSay": "Save and say it",
+    "showListener": "Show to listener",
+    "listenerDialog": "Sentence for the listener. Tap to close.",
+    "flip": "Turn upside down for someone sitting opposite",
+    "learned": "{n} sentences learned",
+    "heading": "Echo: talk",
+    "upHelp": "Press thumbs up if the sentence is correct",
+    "downHelp": "Press thumbs down if the sentence is wrong",
+    "downHelpLast": "Press thumbs down if the sentence is wrong. If it's wrong this time, please write what you meant to say.",
+    "writeIt": "Write what you meant",
+    "writeQuestion": "What did you mean to say?",
+    "cancelWrite": "Go back"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "App language",
+    "privacy": "Your data",
+    "deleteAll": "Delete my data",
+    "deleteHelp": "Removes your voice recordings, names, sentences and settings from Echo. This cannot be undone.",
+    "deleteConfirm": "Delete everything",
+    "deleteCancel": "Keep my data",
+    "deleting": "Deleting…",
+    "deleted": "All your data was deleted.",
+    "deleteError": "Could not delete. Please try again.",
+    "voice": "Echo's voice",
+    "voiceSample": "Hi! This is how I will sound when I speak for you.",
+    "voiceKinds": {
+      "woman": "Woman",
+      "man": "Man",
+      "girl": "Girl",
+      "boy": "Boy"
+    },
+    "voiceStyles": {
+      "bright": "Bright and warm",
+      "calm": "Soft and calm",
+      "friendly": "Friendly and upbeat",
+      "relaxed": "Relaxed and easygoing",
+      "cheerful": "Cheerful"
+    },
+    "voiceChildrenMissing": "Girl and boy voices appear here once they are set up on the Echo server.",
+    "voiceUnavailable": "Natural voices are not available on this server, so Echo uses this device's own voice.",
+    "voiceLoadError": "Could not load the voices.",
+    "voiceSaveError": "Could not save the voice. Please try again.",
+    "startOver": "Start again",
+    "theme": "Colours",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "signOut": "Sign out",
+    "signOutHelp": "Echo forgets you on this device and goes back to the sign-up page. Your recordings stay saved, but there is no way to sign back in to them yet.",
+    "signOutConfirm": "Sign out",
+    "signOutCancel": "Stay signed in"
+  },
+  "prompts": {
+    "sayAgain": "Please say it again.",
+    "helper": "A helper can type it."
+  },
+  "demo": {
+    "try": "Try the demo account",
+    "loading": "Opening the demo account",
+    "missing": "There is no demo account on this server yet.",
+    "signUp": "Sign up instead"
+  },
+  "guide": {
+    "open": "How to use Echo",
+    "welcomeTitle": "Welcome to Echo",
+    "welcomeBody": "Let me show you around. It takes about one minute.",
+    "start": "Start tour",
+    "skip": "Skip",
+    "next": "Next",
+    "back": "Back",
+    "finish": "Finish",
+    "close": "Close guide",
+    "readAloud": "Read aloud",
+    "stepOf": "Step {n} of {total}",
+    "steps": {
+      "navTalk": {
+        "title": "Talk",
+        "body": "This is where you speak. Echo says your words clearly for the person you are talking to."
+      },
+      "navEnroll": {
+        "title": "Teach Echo your voice",
+        "body": "Record a few short phrases. The more Echo hears you, the better it understands you."
+      },
+      "navWords": {
+        "title": "Names and places",
+        "body": "Add names of people and places you say often, so Echo gets them right."
+      },
+      "navSettings": {
+        "title": "Settings",
+        "body": "Change the app language, the colours and the voice Echo uses."
+      },
+      "talkRecord": {
+        "title": "Microphone",
+        "body": "Press it and say what you want. Echo listens, then says it clearly for the person you are talking to."
+      },
+      "newConversation": {
+        "title": "New conversation",
+        "body": "Start again with a clean page."
+      },
+      "learned": {
+        "title": "Sentences learned",
+        "body": "How many of your sentences Echo has learned. It grows every time a sentence is right."
+      },
+      "health": {
+        "title": "Connection",
+        "body": "Green dots mean Echo is connected and ready to help."
+      },
+      "guideButton": {
+        "title": "This guide",
+        "body": "Open this guide again any time from here."
+      },
+      "enrollProgress": {
+        "title": "Your progress",
+        "body": "How many phrases you have recorded so far."
+      },
+      "enrollLanguage": {
+        "title": "Language",
+        "body": "Choose which language's phrases to record."
+      },
+      "enrollStart": {
+        "title": "Start",
+        "body": "Press to begin. Echo says each phrase out loud, then you repeat it."
+      },
+      "enrollPhrase": {
+        "title": "The phrase",
+        "body": "The picture shows the phrase. Press the speaker to hear it again."
+      },
+      "enrollSkip": {
+        "title": "Skip",
+        "body": "Skip a phrase you don't want to say."
+      },
+      "enrollRecord": {
+        "title": "Record",
+        "body": "Press the microphone and repeat the phrase. You can listen to it before you save it."
+      },
+      "enrollFinished": {
+        "title": "All done",
+        "body": "Add the names and places you use, go home to start talking, or record the phrases again."
+      },
+      "wordsTabs": {
+        "title": "Kinds of words",
+        "body": "People, places, pets and other words each have their own tab."
+      },
+      "wordsAdd": {
+        "title": "Add a word",
+        "body": "Type a name here and press plus. A helper can do this for you."
+      },
+      "wordsRecord": {
+        "title": "Say the word",
+        "body": "Record yourself saying the word, so Echo learns how you say it."
+      },
+      "settingsLanguage": {
+        "title": "App language",
+        "body": "The language of the buttons, messages and spoken prompts."
+      },
+      "settingsTheme": {
+        "title": "Colours",
+        "body": "Pick light or dark colours, whichever is easier on your eyes."
+      },
+      "settingsVoice": {
+        "title": "Echo's voice",
+        "body": "The voice Echo speaks your sentences with. Tap a voice to hear it."
+      },
+      "settingsPrivacy": {
+        "title": "Your data",
+        "body": "Delete all your recordings and words from Echo at any time."
+      },
+      "onbName": {
+        "title": "Your name",
+        "body": "Type the name of the person who will use Echo. A family member or helper can fill this in."
+      },
+      "onbLanguage": {
+        "title": "Language",
+        "body": "Pick the language you speak: English, Turkish, or both."
+      },
+      "onbConsent": {
+        "title": "Your recordings",
+        "body": "How Echo keeps your recordings private. Press the speaker to hear it read aloud."
+      },
+      "onbAgree": {
+        "title": "I agree",
+        "body": "Tick this to agree, so Echo can record your voice and learn from it."
+      },
+      "onbContinue": {
+        "title": "Continue",
+        "body": "When the name is filled in and you agree, press here to start teaching Echo your voice."
+      },
+      "onbDemo": {
+        "title": "Try the demo",
+        "body": "Try Echo with a ready-trained example account, without signing up."
+      },
+      "checkGuess": {
+        "title": "Echo's guess",
+        "body": "Echo isn't sure, so it shows you its guess first and plays it quietly for you only. Press the speaker to hear it again."
+      },
+      "checkDown": {
+        "title": "Thumbs down",
+        "body": "Press if the sentence is wrong. Echo asks you to say it again; after two wrong tries it asks a helper."
+      },
+      "checkUp": {
+        "title": "Thumbs up",
+        "body": "Press if the sentence is right. Echo says it out loud to the other person and learns from it."
+      },
+      "writeIt": {
+        "title": "Write what you meant",
+        "body": "Type the right sentence yourself. Echo says it out loud and learns from it."
+      },
+      "spokenSentence": {
+        "title": "What Echo said",
+        "body": "The sentence Echo said out loud, in big letters for the other person to read."
+      },
+      "undoDown": {
+        "title": "Was it wrong?",
+        "body": "Echo was sure, so it spoke straight away. If it got it wrong, press here before the ring runs out. The ring waits while this guide is open."
+      },
+      "showListener": {
+        "title": "Show to listener",
+        "body": "Fill the screen with the sentence so the other person can read it. Tap anywhere to close; the flip button turns it around for someone sitting opposite."
+      },
+      "repeat": {
+        "title": "Say it again",
+        "body": "Echo didn't get it right. Press the microphone and say your sentence once more."
+      },
+      "helperIcon": {
+        "title": "Ask a helper",
+        "body": "After two wrong guesses Echo stops guessing. Press here so a helper can type what you meant."
+      },
+      "helperForm": {
+        "title": "Type the sentence",
+        "body": "Type what was meant and press send. Echo says it out loud and remembers it for next time."
+      },
+      "writeCancel": {
+        "title": "Go back",
+        "body": "Pressed by mistake? Go back to Echo's guess."
+      },
+      "enrollRedo": {
+        "title": "Record again",
+        "body": "Not happy with it? Record the phrase again."
+      },
+      "enrollListen": {
+        "title": "Listen",
+        "body": "Hear your recording before you save it."
+      },
+      "enrollSave": {
+        "title": "Save and next",
+        "body": "Save this recording and go to the next phrase."
+      },
+      "wordsDelete": {
+        "title": "Delete",
+        "body": "Remove a word you don't need any more."
+      },
+      "settingsSignOut": {
+        "title": "Sign out",
+        "body": "Go back to the sign-up page, for example to set Echo up for someone else."
+      }
+    }
+  }
+}

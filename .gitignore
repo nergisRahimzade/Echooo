@@ -1,8 +1,41 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build output
+.next/
+out/
+dist/
+build/
+
 # Secrets
 .env
+.env.local
 .env.*
 !.env.example
 
+# User audio (keep the folder itself)
+uploads/*
+!uploads/.gitkeep
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test / tooling caches
+.pytest_cache/
+.coverage
+*.log
+
+# Generated test recordings (make them with backend/scripts/make_test_audio.ps1)
+backend/tests/audio/
+
+# ---- Echo v2 additions ----
 # Participant and dataset audio: never commit (consent)
 *.wav
 *.webm
@@ -10,6 +43,7 @@
 *.m4a
 *.flac
 *.ogg
+!frontend/public/prompts/**/*.mp3
 eval/clips/
 eval/noise/
 eval/torgo/
@@ -19,23 +53,3 @@ eval/cache/**
 !eval/cache/torgo/
 !eval/cache/torgo/.gitkeep
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-
-# Node / Next.js
-node_modules/
-.next/
-out/
-*.tsbuildinfo
-.vercel/
-
-# OS / editors
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/

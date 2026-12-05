@@ -1,0 +1,354 @@
+{
+  "common": {
+    "loading": "Yükleniyor",
+    "tryAgain": "Tekrar dene",
+    "somethingWrong": "Bir şeyler ters gitti. Lütfen tekrar dene.",
+    "readAloud": "Sesli oku",
+    "close": "Kapat",
+    "home": "Ana sayfa",
+    "play": "Kaydı dinle",
+    "pause": "Durdur",
+    "thinking": "Düşünüyor"
+  },
+  "nav": {
+    "talk": "Konuş",
+    "enroll": "Echo'ya sesini öğret",
+    "words": "İsimler ve yerler",
+    "settings": "Ayarlar",
+    "main": "Ana menü"
+  },
+  "health": {
+    "checking": "Sunucu kontrol ediliyor",
+    "offline": "Sunucuya ulaşılamıyor",
+    "ok": "Sunucu ve veritabanı bağlı",
+    "dbProblem": "Sunucu açık, veritabanı: {db}"
+  },
+  "onboarding": {
+    "title": "Echo'ya hoş geldin",
+    "helperNote": "Bunu bir aile üyesi ya da yardımcı doldurabilir.",
+    "name": "İsim",
+    "language": "Dil",
+    "both": "İkisi",
+    "consentAloud": "İzin metnini sesli oku",
+    "continue": "Devam",
+    "consent": "Echo nasıl konuştuğunu öğrenmek için sesini kaydeder. Kayıtların sadece senin için saklanır, izin vermeden başka kimse için kullanılmaz ve istediğin zaman hepsini tek tuşla silebilirsin.",
+    "agree": "Kabul ediyorum"
+  },
+  "recorder": {
+    "tapToTalk": "Dokun ve konuş",
+    "recordingTap": "Kaydediliyor, bitirmek için dokun",
+    "micBlocked": "Mikrofon engellendi",
+    "unsupported": "Bu tarayıcı kayıt yapamıyor",
+    "speakLonger": "Biraz daha uzun konuş"
+  },
+  "enroll": {
+    "loadError": "Cümleler yüklenemedi.",
+    "saveError": "Kaydedilemedi. Lütfen tekrar dene.",
+    "start": "Başla",
+    "skip": "Bu cümleyi atla",
+    "hearAgain": "Cümleyi tekrar dinle",
+    "recordAgain": "Tekrar kaydet",
+    "listen": "Kaydını dinle",
+    "saveNext": "Kaydet ve sonraki cümleye geç",
+    "addWords": "İsim ve yer ekle",
+    "recordAllAgain": "Cümleleri tekrar kaydet",
+    "progress": "{total} cümleden {done} tanesi kaydedildi",
+    "heading": "Echo: Echo'ya sesini öğret"
+  },
+  "words": {
+    "title": "İsimler ve yerler",
+    "person": "Kişi",
+    "place": "Yer",
+    "pet": "Hayvan",
+    "other": "Diğer",
+    "add": "Ekle",
+    "list": "Kayıtlı isimler ve yerler",
+    "record": "{word} nasıl söylüyorsun, kaydet",
+    "recordAgain": "{word} için tekrar kaydet",
+    "delete": "{word} sil",
+    "loadError": "Kelimeler yüklenemedi.",
+    "saveError": "Kelime kaydedilemedi.",
+    "deleteError": "Kelime silinemedi.",
+    "recordError": "Kayıt kaydedilemedi.",
+    "tabs": "İsim türleri",
+    "empty": "Bu sekmede henüz bir şey yok.",
+    "inputs": {
+      "person": "Bir kişinin adı",
+      "place": "Bir yerin adı",
+      "pet": "Bir evcil hayvanın adı",
+      "other": "Başka bir kelime"
+    },
+    "placeholders": {
+      "person": "Jessica, Zeynep…",
+      "place": "Sacramento, Kadıköy…",
+      "pet": "Max, Pamuk…",
+      "other": "Coffee, çay…"
+    }
+  },
+  "talk": {
+    "newConversation": "Yeni bir konuşma başlat",
+    "sayAgain": "Tekrar söyle",
+    "wrong": "Bu yanlış",
+    "hearGuess": "Echo'nun tahminini tekrar dinle",
+    "no": "Hayır, bu yanlış",
+    "yes": "Evet, bu doğru",
+    "askHelper": "Bir yardımcıdan yazmasını iste",
+    "helperQuestion": "Ne demek istedi?",
+    "saveAndSay": "Kaydet ve söyle",
+    "showListener": "Karşındakine göster",
+    "listenerDialog": "Karşındaki kişi için cümle. Kapatmak için dokun.",
+    "flip": "Karşıda oturan biri için ters çevir",
+    "learned": "{n} cümle öğrenildi",
+    "heading": "Echo: konuş",
+    "upHelp": "Cümle doğruysa başparmak yukarı simgesine bas",
+    "downHelp": "Cümle yanlışsa başparmak aşağı simgesine bas",
+    "downHelpLast": "Cümle yanlışsa başparmak aşağı simgesine bas. Bu sefer de yanlışsa, lütfen ne demek istediğini yaz.",
+    "writeIt": "Ne demek istediğini yaz",
+    "writeQuestion": "Ne demek istedin?",
+    "cancelWrite": "Geri dön"
+  },
+  "settings": {
+    "title": "Ayarlar",
+    "language": "Uygulama dili",
+    "privacy": "Verilerin",
+    "deleteAll": "Verilerimi sil",
+    "deleteHelp": "Ses kayıtlarını, isimleri, cümleleri ve ayarlarını Echo'dan siler. Bu geri alınamaz.",
+    "deleteConfirm": "Her şeyi sil",
+    "deleteCancel": "Verilerimi sakla",
+    "deleting": "Siliniyor…",
+    "deleted": "Tüm verilerin silindi.",
+    "deleteError": "Silinemedi. Lütfen tekrar dene.",
+    "voice": "Echo'nun sesi",
+    "voiceSample": "Merhaba! Senin yerine konuşurken sesim böyle olacak.",
+    "voiceKinds": {
+      "woman": "Kadın",
+      "man": "Erkek",
+      "girl": "Kız çocuk",
+      "boy": "Erkek çocuk"
+    },
+    "voiceStyles": {
+      "bright": "Canlı ve sıcak",
+      "calm": "Yumuşak ve sakin",
+      "friendly": "Samimi ve neşeli",
+      "relaxed": "Rahat ve sakin",
+      "cheerful": "Neşeli"
+    },
+    "voiceChildrenMissing": "Kız ve erkek çocuk sesleri, Echo sunucusunda kurulunca burada görünür.",
+    "voiceUnavailable": "Bu sunucuda doğal sesler yok, bu yüzden Echo bu cihazın kendi sesini kullanıyor.",
+    "voiceLoadError": "Sesler yüklenemedi.",
+    "voiceSaveError": "Ses kaydedilemedi. Lütfen tekrar dene.",
+    "startOver": "Yeniden başla",
+    "theme": "Renkler",
+    "themeLight": "Açık",
+    "themeDark": "Koyu",
+    "signOut": "Çıkış yap",
+    "signOutHelp": "Echo bu cihazda seni unutur ve kayıt sayfasına döner. Kayıtların saklı kalır, ama şimdilik onlara yeniden giriş yapmanın bir yolu yok.",
+    "signOutConfirm": "Çıkış yap",
+    "signOutCancel": "Oturumu açık tut"
+  },
+  "prompts": {
+    "sayAgain": "Lütfen tekrar söyle.",
+    "helper": "Bir yardımcı yazabilir."
+  },
+  "demo": {
+    "try": "Demo hesabını dene",
+    "loading": "Demo hesabı açılıyor",
+    "missing": "Bu sunucuda henüz demo hesabı yok.",
+    "signUp": "Bunun yerine kaydol"
+  },
+  "guide": {
+    "open": "Echo nasıl kullanılır",
+    "welcomeTitle": "Echo'ya hoş geldin",
+    "welcomeBody": "Sana etrafı göstereyim. Yaklaşık bir dakika sürer.",
+    "start": "Turu başlat",
+    "skip": "Geç",
+    "next": "İleri",
+    "back": "Geri",
+    "finish": "Bitir",
+    "close": "Rehberi kapat",
+    "readAloud": "Sesli oku",
+    "stepOf": "Adım {n} / {total}",
+    "steps": {
+      "navTalk": {
+        "title": "Konuş",
+        "body": "Burada konuşursun. Echo, söylediklerini konuştuğun kişi için net bir şekilde söyler."
+      },
+      "navEnroll": {
+        "title": "Echo'ya sesini öğret",
+        "body": "Birkaç kısa cümle kaydet. Echo seni ne kadar çok duyarsa seni o kadar iyi anlar."
+      },
+      "navWords": {
+        "title": "İsimler ve yerler",
+        "body": "Sık söylediğin kişi ve yer isimlerini ekle, böylece Echo onları doğru anlar."
+      },
+      "navSettings": {
+        "title": "Ayarlar",
+        "body": "Uygulama dilini, renkleri ve Echo'nun sesini değiştir."
+      },
+      "talkRecord": {
+        "title": "Mikrofon",
+        "body": "Bas ve söylemek istediğini söyle. Echo dinler, sonra konuştuğun kişi için net bir şekilde söyler."
+      },
+      "newConversation": {
+        "title": "Yeni konuşma",
+        "body": "Temiz bir sayfayla yeniden başla."
+      },
+      "learned": {
+        "title": "Öğrenilen cümleler",
+        "body": "Echo'nun cümlelerinden kaçını öğrendiği. Her doğru cümlede büyür."
+      },
+      "health": {
+        "title": "Bağlantı",
+        "body": "Yeşil noktalar Echo'nun bağlı ve yardıma hazır olduğunu gösterir."
+      },
+      "guideButton": {
+        "title": "Bu rehber",
+        "body": "Bu rehberi istediğin zaman buradan yeniden açabilirsin."
+      },
+      "enrollProgress": {
+        "title": "İlerlemen",
+        "body": "Şimdiye kadar kaç cümle kaydettiğini gösterir."
+      },
+      "enrollLanguage": {
+        "title": "Dil",
+        "body": "Hangi dildeki cümleleri kaydedeceğini seç."
+      },
+      "enrollStart": {
+        "title": "Başla",
+        "body": "Başlamak için bas. Echo her cümleyi sesli söyler, sonra sen tekrarlarsın."
+      },
+      "enrollPhrase": {
+        "title": "Cümle",
+        "body": "Resim cümleyi gösterir. Tekrar dinlemek için hoparlöre bas."
+      },
+      "enrollSkip": {
+        "title": "Geç",
+        "body": "Söylemek istemediğin bir cümleyi geç."
+      },
+      "enrollRecord": {
+        "title": "Kaydet",
+        "body": "Mikrofona bas ve cümleyi tekrarla. Kaydetmeden önce dinleyebilirsin."
+      },
+      "enrollFinished": {
+        "title": "Hepsi tamam",
+        "body": "Kullandığın isim ve yerleri ekle, konuşmaya başlamak için ana sayfaya git ya da cümleleri yeniden kaydet."
+      },
+      "wordsTabs": {
+        "title": "Kelime türleri",
+        "body": "Kişiler, yerler, evcil hayvanlar ve diğer kelimelerin her birinin kendi sekmesi var."
+      },
+      "wordsAdd": {
+        "title": "Kelime ekle",
+        "body": "Buraya bir isim yaz ve artıya bas. Bunu senin için bir yardımcı da yapabilir."
+      },
+      "wordsRecord": {
+        "title": "Kelimeyi söyle",
+        "body": "Kelimeyi söylerken kendini kaydet, böylece Echo onu nasıl söylediğini öğrenir."
+      },
+      "settingsLanguage": {
+        "title": "Uygulama dili",
+        "body": "Düğmelerin, mesajların ve sesli uyarıların dili."
+      },
+      "settingsTheme": {
+        "title": "Renkler",
+        "body": "Gözünü en az yoran açık ya da koyu renkleri seç."
+      },
+      "settingsVoice": {
+        "title": "Echo'nun sesi",
+        "body": "Echo'nun cümlelerini söylediği ses. Dinlemek için bir sese dokun."
+      },
+      "settingsPrivacy": {
+        "title": "Verilerin",
+        "body": "Tüm kayıtlarını ve kelimelerini istediğin zaman Echo'dan silebilirsin."
+      },
+      "onbName": {
+        "title": "Adın",
+        "body": "Echo'yu kullanacak kişinin adını yaz. Bunu bir aile üyesi ya da yardımcı doldurabilir."
+      },
+      "onbLanguage": {
+        "title": "Dil",
+        "body": "Konuştuğun dili seç: İngilizce, Türkçe ya da ikisi birden."
+      },
+      "onbConsent": {
+        "title": "Kayıtların",
+        "body": "Echo'nun kayıtlarını nasıl gizli tuttuğu. Sesli dinlemek için hoparlöre bas."
+      },
+      "onbAgree": {
+        "title": "Kabul ediyorum",
+        "body": "Echo'nun sesini kaydedip ondan öğrenebilmesi için bunu işaretle."
+      },
+      "onbContinue": {
+        "title": "Devam",
+        "body": "Adı yazıp kabul ettiğinde, Echo'ya sesini öğretmeye başlamak için buraya bas."
+      },
+      "onbDemo": {
+        "title": "Demoyu dene",
+        "body": "Kayıt olmadan, önceden eğitilmiş örnek bir hesapla Echo'yu dene."
+      },
+      "checkGuess": {
+        "title": "Echo'nun tahmini",
+        "body": "Echo emin değil, bu yüzden tahminini önce sana gösterir ve yalnızca senin için sessizce çalar. Tekrar dinlemek için hoparlöre bas."
+      },
+      "checkDown": {
+        "title": "Başparmak aşağı",
+        "body": "Cümle yanlışsa bas. Echo senden tekrar söylemeni ister; iki yanlıştan sonra bir yardımcı ister."
+      },
+      "checkUp": {
+        "title": "Başparmak yukarı",
+        "body": "Cümle doğruysa bas. Echo onu karşındaki kişiye sesli söyler ve ondan öğrenir."
+      },
+      "writeIt": {
+        "title": "Ne demek istediğini yaz",
+        "body": "Doğru cümleyi kendin yaz. Echo onu sesli söyler ve ondan öğrenir."
+      },
+      "spokenSentence": {
+        "title": "Echo'nun söylediği",
+        "body": "Echo'nun sesli söylediği cümle, karşındaki kişi okuyabilsin diye büyük harflerle."
+      },
+      "undoDown": {
+        "title": "Yanlış mıydı?",
+        "body": "Echo emindi, bu yüzden hemen söyledi. Yanlışsa halka bitmeden buraya bas. Bu rehber açıkken halka bekler."
+      },
+      "showListener": {
+        "title": "Karşındakine göster",
+        "body": "Karşındaki kişi okuyabilsin diye cümleyi tam ekran göster. Kapatmak için herhangi bir yere dokun; çevirme düğmesi karşında oturan biri için ekranı ters çevirir."
+      },
+      "repeat": {
+        "title": "Tekrar söyle",
+        "body": "Echo doğru anlayamadı. Mikrofona bas ve cümleni bir kez daha söyle."
+      },
+      "helperIcon": {
+        "title": "Yardımcı iste",
+        "body": "İki yanlış tahminden sonra Echo tahmin etmeyi bırakır. Bir yardımcının ne demek istediğini yazması için buraya bas."
+      },
+      "helperForm": {
+        "title": "Cümleyi yaz",
+        "body": "Ne demek istendiğini yaz ve gönder'e bas. Echo onu sesli söyler ve bir dahaki sefere hatırlar."
+      },
+      "writeCancel": {
+        "title": "Geri dön",
+        "body": "Yanlışlıkla mı bastın? Echo'nun tahminine geri dön."
+      },
+      "enrollRedo": {
+        "title": "Yeniden kaydet",
+        "body": "Beğenmedin mi? Cümleyi yeniden kaydet."
+      },
+      "enrollListen": {
+        "title": "Dinle",
+        "body": "Kaydetmeden önce kaydını dinle."
+      },
+      "enrollSave": {
+        "title": "Kaydet ve ilerle",
+        "body": "Bu kaydı sakla ve sonraki cümleye geç."
+      },
+      "wordsDelete": {
+        "title": "Sil",
+        "body": "Artık ihtiyacın olmayan bir kelimeyi kaldır."
+      },
+      "settingsSignOut": {
+        "title": "Çıkış yap",
+        "body": "Kayıt sayfasına dön, örneğin Echo'yu başka biri için kurmak için."
+      }
+    }
+  }
+}
