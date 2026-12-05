@@ -198,7 +198,11 @@ def main(argv=None) -> int:
         f.write(md)
     print(md)
     if args.plot:
-        png = plot_spectrogram(report, args, out.parent / "noise_spectrogram.png")
+        try:
+            png = plot_spectrogram(report, args, out.parent / "noise_spectrogram.png")
+        except ImportError:
+            print("No spectrogram: matplotlib is not installed (uv pip install matplotlib). The results above are saved.")
+            return 0
         print(f"Spectrogram: {png}" if png else "No noisy clip needed cleaning; no spectrogram.")
     return 0
 
