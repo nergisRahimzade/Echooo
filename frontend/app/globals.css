@@ -128,3 +128,18 @@ button {
   user-select: none;
   touch-action: manipulation;
 }
+
+/* Welcome page (components/WhaleWelcome.tsx): heading letters light up as the whale's sonar passes
+   (--g, 0..1, set per letter by lib/whaleWelcome.ts). At full glow the colour still passes AA. */
+:root { --whale-glow: #3446c4; }
+:root[data-theme="dark"] { --whale-glow: #c9d2ff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --whale-glow: #c9d2ff; }
+}
+.whale-letter {
+  color: color-mix(in oklab, var(--whale-glow) calc(var(--g, 0) * 100%), var(--foreground));
+  text-shadow: 0 0 calc(var(--g, 0) * 16px) color-mix(in srgb, var(--primary) calc(var(--g, 0) * 90%), transparent);
+}
+.whale-seaglow {
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--primary) 9%, transparent));
+}
