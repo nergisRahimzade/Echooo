@@ -37,7 +37,7 @@ DEFAULT_LABELS = REPO_DIR / "eval" / "labels.json"
 DEFAULT_CACHE = REPO_DIR / "eval" / "cache" / "setup"
 DEFAULT_CLIPS = REPO_DIR / "eval" / "clips"
 
-Transcriber = Callable[[Path], Awaitable[list[str]]]
+Transcriber = Callable[[Path], Awaitable[list]]  # Whisper guesses: texts or {"text", "readings"}
 
 
 def setup_clips(labels: list | dict) -> list[tuple[str, str]]:
@@ -67,7 +67,7 @@ async def fill_cache(clips: list[tuple[str, str]], cache_dir: Path, clips_dir: P
             continue
         texts = await transcribe(clips_dir / clip)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"clip": clip, "candidates": [{"text": t} for t in texts]}, ensure_ascii=False), encoding="utf-8")
+        path.write_text(json.dumps({"clip": clip, "candidates": [t if isinstance(t, dict) else {"text": t} for t in texts]}, ensure_ascii=False), encoding="utf-8")
         calls += 1
     return calls
 
@@ -107,7 +107,7 @@ def whisper_transcriber(lang: str, workdir: Path) -> Transcriber:
 
     async def transcribe(path: Path) -> list[str]:
         wav = await convert_to_wav(path, workdir / f"{path.stem}.wav")
-        return [c.text for c in await get_candidates(wav, lang, None)]
+        return [{"text": c.text, "readings": c.readings} for c in await get_candidates(wav, lang, None)]
 
     return transcribe
 
