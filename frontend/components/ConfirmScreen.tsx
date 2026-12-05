@@ -16,13 +16,18 @@
  * Replaces, for v2, Echo v1's TalkScreen behaviours that the current rules forbid: auto-speaking
  * above a score, the 5-second auto-approval, a helper fix that speaks without the user's Confirm,
  * and the private check through /tts in the chosen voice.
+ *
+ * C2: "Show to listener" opens components/ListenerView with lib/confirm/listener.ts's view of this
+ * flow: "Not approved — can't play" until B4 approves the current version, then that exact text.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Headphones, Loader2, Mic, Pencil, Send, UserRound, Users, Volume2, X } from "lucide-react";
 import HoldToRecord from "@/components/HoldToRecord";
+import ListenerView from "@/components/ListenerView";
 import ThinkingAnimation from "@/components/ThinkingAnimation";
 import { createConfirmApi, type ConfirmApiMode } from "@/lib/confirm/adapter";
+import { listenerDisplay } from "@/lib/confirm/listener";
 import { provenance, type Current, type FixMode } from "@/lib/confirm/machine";
 import { useConfirmFlow } from "@/lib/confirm/useConfirmFlow";
 import type { FixInput } from "@/lib/confirm/types";
@@ -135,6 +140,13 @@ export default function ConfirmScreen({ mode }: { mode?: ConfirmApiMode }) {
           </div>
         )}
       </section>
+
+      {/* C2: the listener view shows this same flow; opening it never approves or plays anything. */}
+      {s.kind !== "idle" && (
+        <section className="flex flex-col">
+          <ListenerView display={listenerDisplay(flow.machine)} mock={api.kind === "mock"} labelled />
+        </section>
+      )}
 
       {canRecordNew && sessionId && (
         <section className="flex flex-col items-center gap-4">

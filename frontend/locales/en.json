@@ -397,5 +397,21 @@
       "wrongVersion": "The server approved a different version. Nothing was played.",
       "wrongSentence": "The fix came back for a different sentence."
     }
+  },
+  "listener": {
+    "dialog": "Sentence for the listener. Tap anywhere to close.",
+    "close": "Close",
+    "mock": "MOCK: pretend server and browser voice, not the real Echo backend or your voice.",
+    "empty": "No sentence yet.",
+    "notApproved": "Not approved — can't play",
+    "notApprovedHelp": "Waiting for the speaker to confirm the sentence.",
+    "helperEdit": "Edited by a helper. Only the speaker's own Confirm can approve it.",
+    "confirming": "Waiting for confirmation — can't play yet",
+    "loading": "Approved. Loading the audio…",
+    "playing": "Playing",
+    "ended": "Finished playing",
+    "cancelled": "Cancelled. Nothing will play.",
+    "failedSpeak": "Couldn't play. Nothing is playing.",
+    "failedHelp": "Something went wrong. The speaker has to confirm again before anything plays."
   }
 }

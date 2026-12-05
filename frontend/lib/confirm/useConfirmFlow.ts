@@ -56,7 +56,7 @@ export function useConfirmFlow(api: ConfirmApi, sessionId: string) {
     const a = audioRef.current;
     if (a) {
       a.pause();
-      a.onended = a.onerror = null;
+      a.onplaying = a.onended = a.onerror = null;
       audioRef.current = null;
     }
     endPlaybackRef.current?.();
@@ -109,9 +109,15 @@ export function useConfirmFlow(api: ConfirmApi, sessionId: string) {
   );
 
   const playBlob = useCallback(
-    (blob: Blob, sentenceId: string, versionId: string, language: Language): Promise<void> => {
+    (blob: Blob, sentenceId: string, versionId: string, language: Language, onStarted: () => void): Promise<void> => {
       const text = mockText(api, sentenceId, versionId);
-      if (text !== null) return speak(text, language, { rate: SPEECH_RATE, volume: 1 }); // MOCK: browser voice stands in
+      if (text !== null) {
+        // MOCK: the browser voice stands in. "Playing" starts on the utterance's own start event.
+        let failed = false;
+        return speak(text, language, { rate: SPEECH_RATE, volume: 1, onStart: onStarted, onError: () => (failed = true) }).then(() => {
+          if (failed) throw new Error("playback failed");
+        });
+      }
       return new Promise<void>((resolve, reject) => {
         const url = URL.createObjectURL(blob);
         const a = new Audio(url);
@@ -125,6 +131,7 @@ export function useConfirmFlow(api: ConfirmApi, sessionId: string) {
         };
         const stopEarly = () => done(true); // the caller's op check ignores the PLAY_ENDED that follows
         endPlaybackRef.current = stopEarly;
+        a.onplaying = () => onStarted(); // the audio is actually coming out (not just loaded)
         a.onended = () => done(true);
         a.onerror = () => done(false);
         a.play().catch(() => done(false));
@@ -153,8 +160,8 @@ export function useConfirmFlow(api: ConfirmApi, sessionId: string) {
     try {
       const blob = await api.speak(target.sentenceId, target.versionId, controller.signal);
       if (!speakTarget(ref.current, op)) return; // cancelled while the audio was loading
-      send({ type: "PLAY_STARTED", op });
-      await playBlob(blob, target.sentenceId, target.versionId, version.language);
+      // PLAY_STARTED comes from the audio's own start event; the machine ignores it if the user moved on.
+      await playBlob(blob, target.sentenceId, target.versionId, version.language, () => send({ type: "PLAY_STARTED", op }));
       send({ type: "PLAY_ENDED", op });
     } catch (err) {
       if (controller.signal.aborted) return;

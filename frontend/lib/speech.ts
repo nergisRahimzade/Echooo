@@ -11,7 +11,11 @@ export function canSpeak(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-export function speak(text: string, language: Language, opts: { rate?: number; volume?: number } = {}): Promise<void> {
+export function speak(
+  text: string,
+  language: Language,
+  opts: { rate?: number; volume?: number; onStart?: () => void; onError?: () => void } = {},
+): Promise<void> {
   return new Promise((resolve) => {
     if (!canSpeak()) return resolve();
     const synth = window.speechSynthesis;
@@ -22,8 +26,12 @@ export function speak(text: string, language: Language, opts: { rate?: number; v
     if (voice) utterance.voice = voice;
     utterance.rate = opts.rate ?? 0.9; // a little slower is easier to follow
     utterance.volume = opts.volume ?? 1;
+    utterance.onstart = () => opts.onStart?.(); // the voice has actually started
     utterance.onend = () => resolve();
-    utterance.onerror = () => resolve();
+    utterance.onerror = () => {
+      opts.onError?.();
+      resolve();
+    };
     synth.speak(utterance);
   });
 }
