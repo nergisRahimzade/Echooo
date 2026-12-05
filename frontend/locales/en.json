@@ -396,6 +396,16 @@
       "speak": "The sentence could not be played.",
       "wrongVersion": "The server approved a different version. Nothing was played.",
       "wrongSentence": "The fix came back for a different sentence."
+    },
+    "learned": {
+      "title": "What Echo learned",
+      "mock": "MOCK data",
+      "loading": "Checking what Echo learned…",
+      "empty": "Nothing new learned from this sentence.",
+      "error": "Could not load what Echo learned.",
+      "line": "Learned: {pattern}",
+      "count": "Learned from {n} fixes so far.",
+      "countUnknown": "Number of fixes learned from is not available yet."
     }
   },
   "listener": {
