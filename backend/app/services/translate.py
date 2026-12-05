@@ -10,6 +10,7 @@ be measured (app.services.noise). In a noisy room a Wiener-cleaned copy also goe
 parallel, and its guesses are ADDED (tagged audio="cleaned") only where they differ from the
 original's: the original recording always goes to Whisper, so clean-up can add the right sentence
 but never remove it. Quiet rooms (SNR >= 20 dB) make no extra calls. SNR goes into the trace.
+NOISE_CLEANUP=isolator does the same with ElevenLabs Voice Isolator doing the cleaning.
 """
 
 import asyncio
@@ -24,7 +25,7 @@ from bson import ObjectId
 from app.agent.run import AgentError, AgentResult, interpret
 from app.agent.tools import ToolContext, get_personal_words, get_recent_turns
 from app.config import get_settings
-from app.services import noise, sentence_versions, storage
+from app.services import noise, noise_isolator, sentence_versions, storage
 from app.services.audio import convert_to_wav, load_wav
 from app.text import normalize
 from app.services.traces import record_trace_fields
@@ -125,8 +126,8 @@ async def noise_check(audio_path: str) -> tuple[Path | None, dict | None]:
     mode = get_settings().noise_cleanup
     if mode == "off":
         return None, None
-    if mode != "wiener":  # "isolator" (ElevenLabs Voice Isolator) is the optional arm, not built yet
-        return None, {"noise_cleanup": mode, "error": "not_implemented"}
+    if mode == "isolator":
+        return await isolator_check(audio_path)
     from scipy.io import wavfile
     from starlette.concurrency import run_in_threadpool
 
@@ -146,6 +147,36 @@ async def noise_check(audio_path: str) -> tuple[Path | None, dict | None]:
     except Exception as exc:  # the original audio always goes on
         logger.warning("Noise check failed, original audio only: %s", type(exc).__name__)
         return None, {"noise_cleanup": "wiener", "error": type(exc).__name__}
+
+
+async def isolator_check(audio_path: str) -> tuple[Path | None, dict | None]:
+    """NOISE_CLEANUP=isolator: like the Wiener arm, but ElevenLabs Voice Isolator does the cleaning.
+
+    The room is measured first (same SNR as Wiener), so quiet rooms spend no ElevenLabs credits.
+    In a noisy room the isolated copy goes to Whisper as an extra guess. Any failure: original only.
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    trace: dict = {"noise_cleanup": "isolator"}
+    try:
+        src = storage.absolute_path(audio_path)
+        raw = await convert_to_wav(src, src.with_name(f"{src.stem}.untrimmed.wav"), trim=False)
+        samples = await run_in_threadpool(load_wav, raw)
+        report = await run_in_threadpool(noise.analyze, samples)
+        trace.update(report.as_trace())
+        if not report.snr_db < noise.SNR_HI:  # quiet room (or no speech found): no call
+            return None, {**trace, "cleaned": False}
+        isolated = await noise_isolator.isolate(raw)
+        mp3 = src.with_name(f"{src.stem}.isolated.mp3")
+        await run_in_threadpool(mp3.write_bytes, isolated)
+        out = await convert_to_wav(mp3, src.with_name(f"{src.stem}.isolated.wav"), trim=False)
+        return out, {**trace, "cleaned": True}
+    except noise_isolator.IsolatorError as exc:
+        logger.warning("Voice Isolator failed, original audio only: %s", exc)
+        return None, {**trace, "cleaned": False, "error": str(exc)}
+    except Exception as exc:  # the original audio always goes on
+        logger.warning("Noise check failed, original audio only: %s", type(exc).__name__)
+        return None, {**trace, "cleaned": False, "error": type(exc).__name__}
 
 
 def merge_candidates(original: list[Transcript], cleaned: list[Transcript]) -> list[tuple[Transcript, str]]:

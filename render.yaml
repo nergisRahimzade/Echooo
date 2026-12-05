@@ -28,6 +28,8 @@ services:
         sync: false
       - key: FRONTEND_URL # the website's address, e.g. https://echo-web.onrender.com (no trailing path)
         sync: false
+      - key: NOISE_CLEANUP # off | wiener | isolator (ElevenLabs Voice Isolator, noisy rooms only)
+        value: isolator
 
   # The website (Next.js).
   - type: web
