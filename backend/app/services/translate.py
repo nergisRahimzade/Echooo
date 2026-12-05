@@ -4,6 +4,12 @@ audio clean-up -> (Whisper candidates || sound matching || memory look-ups)
 -> [RERANKER=on: phrase-bank guesses (L4) + reranker top 5 (L5)] -> agent -> score
 -> action "speak" (score >= the user's threshold) or "check" (ask the user first).
 The trace (B7) records the guesses, their scores and the agent's choice.
+
+H2 + H5 (NOISE_CLEANUP=wiener): the untrimmed recording is kept so the silence before speech can
+be measured (app.services.noise). In a noisy room a Wiener-cleaned copy also goes to Whisper, in
+parallel, and its guesses are ADDED (tagged audio="cleaned") only where they differ from the
+original's: the original recording always goes to Whisper, so clean-up can add the right sentence
+but never remove it. Quiet rooms (SNR >= 20 dB) make no extra calls. SNR goes into the trace.
 """
 
 import asyncio
@@ -18,7 +24,9 @@ from bson import ObjectId
 from app.agent.run import AgentError, AgentResult, interpret
 from app.agent.tools import ToolContext, get_personal_words, get_recent_turns
 from app.config import get_settings
-from app.services import sentence_versions, storage
+from app.services import noise, sentence_versions, storage
+from app.services.audio import convert_to_wav, load_wav
+from app.text import normalize
 from app.services.traces import record_trace_fields
 from app.services.learning import approve_unanswered_spoken
 from app.services.rerank import RerankResult, rerank_for_user
@@ -108,6 +116,50 @@ async def rerank_step(db, user_id: str, candidates: list[Transcript], matches: l
         return None
 
 
+async def noise_check(audio_path: str) -> tuple[Path | None, dict | None]:
+    """H2 + H5: measure the room on the UNTRIMMED recording; return (cleaned WAV or None, trace).
+
+    NOISE_CLEANUP=off: nothing runs (None, None). Any failure: (None, {..., "error": ...}), so the
+    request carries on with the original audio only.
+    """
+    mode = get_settings().noise_cleanup
+    if mode == "off":
+        return None, None
+    if mode != "wiener":  # "isolator" (ElevenLabs Voice Isolator) is the optional arm, not built yet
+        return None, {"noise_cleanup": mode, "error": "not_implemented"}
+    from scipy.io import wavfile
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        src = storage.absolute_path(audio_path)
+        # H2: never trimmed or zero-padded, so the lead-in silence still holds the room's sound.
+        raw = await convert_to_wav(src, src.with_name(f"{src.stem}.untrimmed.wav"), trim=False)
+        samples = await run_in_threadpool(load_wav, raw)
+        report = await run_in_threadpool(noise.analyze, samples)
+        cleaned = await run_in_threadpool(noise.clean, samples) if report.snr_db < noise.SNR_HI else None
+        trace = {"noise_cleanup": "wiener", **report.as_trace(), "cleaned": cleaned is not None}
+        if cleaned is None:
+            return None, trace
+        out = src.with_name(f"{src.stem}.cleaned.wav")
+        await run_in_threadpool(wavfile.write, out, noise.SAMPLE_RATE, (cleaned * 32767).astype("int16"))
+        return out, trace
+    except Exception as exc:  # the original audio always goes on
+        logger.warning("Noise check failed, original audio only: %s", type(exc).__name__)
+        return None, {"noise_cleanup": "wiener", "error": type(exc).__name__}
+
+
+def merge_candidates(original: list[Transcript], cleaned: list[Transcript]) -> list[tuple[Transcript, str]]:
+    """Original guesses first, then cleaned-audio guesses whose text is new. Returns (guess, audio)."""
+    seen = {normalize(c.text) for c in original}
+    merged = [(c, "original") for c in original]
+    for c in cleaned:
+        key = normalize(c.text)
+        if key and key not in seen:
+            seen.add(key)
+            merged.append((c, "cleaned"))
+    return merged
+
+
 async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     """Run the pipeline on an already-saved upload. Returns the API response body."""
     timer = Timer()
@@ -119,7 +171,7 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
 
     ctx = ToolContext(db=db, user_id=user_id, session_id=session_id)
     # Audio clean-up and memory look-ups don't depend on each other: run them together.
-    fp, (prompt, words, turns, rejected, attempt) = await asyncio.gather(
+    fp, (prompt, words, turns, rejected, attempt), (cleaned_wav, noise_trace) = await asyncio.gather(
         fingerprint_upload(audio_path),  # 16 kHz WAV + voiceprint (raises AudioError)
         asyncio.gather(
             build_prompt(db, user_id, language=main_language),
@@ -128,14 +180,15 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
             recent_rejections(db, user_id, session_id),
             attempt_number(db, user_id, session_id),
         ),
+        noise_check(audio_path),  # H2/H5; (None, None) when NOISE_CLEANUP=off
     )
     wav = storage.absolute_path(fp["wav_path"])
     timer.mark("audio+memory")
 
-    async def candidates_task() -> list[Transcript]:
+    async def candidates_task(path: Path) -> list[Transcript]:
         try:
             return await get_candidates(
-                Path(wav),
+                path,
                 _whisper_language(main_language),
                 prompt or None,
                 languages=MIXED_LANGUAGES if main_language == "both" else None,
@@ -145,11 +198,18 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
             return []
 
     query = Voiceprint(vector=fp["audio_vector"], frames=fp["audio_frames"])
-    candidates, matches, wrong_before = await asyncio.gather(
-        candidates_task(),
+
+    async def no_candidates() -> list[Transcript]:
+        return []
+
+    original, cleaned, matches, wrong_before = await asyncio.gather(
+        candidates_task(Path(wav)),
+        candidates_task(cleaned_wav) if cleaned_wav else no_candidates(),  # H5: parallel, noisy rooms only
         match_sound(None, user_id, db, query=query),
         not_this(query, user_id, db),
     )
+    merged = merge_candidates(original, cleaned)
+    candidates = [c for c, _ in merged]
     # "Not this": guesses rejected in this conversation + wrong guesses for similar-sounding recordings.
     rejected = list(dict.fromkeys([*rejected, *wrong_before]))[:5]
     timer.mark("whisper+sound")
@@ -201,9 +261,10 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         "audio_path": audio_path,
         **fp,
         "candidates": [
-            {"text": c.text, "language": c.language, "prompt_used": c.prompt_used, "temperature": c.temperature, "avg_logprob": c.avg_logprob}
-            for c in candidates
+            {"text": c.text, "language": c.language, "prompt_used": c.prompt_used, "temperature": c.temperature, "avg_logprob": c.avg_logprob, "audio": src}
+            for c, src in merged
         ],
+        **({"noise": noise_trace} if noise_trace else {}),
         "sound_matches": [{"text": m.text, "score": m.score, "source": m.source, "ref_id": m.ref_id, "corrected": m.corrected} for m in matches],
         "sentence": result.sentence,
         "language": language,
@@ -223,7 +284,8 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     version = await sentence_versions.create_first_version(db, str(utterance_id), user_id, result.sentence) if result.sentence else None
     if version:  # B7: the sentence's trace starts at recognition (no text in traces)
         await record_trace_fields(str(utterance_id), user_id=user_id, version_id=version["version_id"],
-                                  confirmed=False, learning=None, action=action, score=score.score)
+                                  confirmed=False, learning=None, action=action, score=score.score,
+                                  **({"noise": noise_trace} if noise_trace else {}))
     await record_reranker(str(utterance_id), user_id, reranker_on, ranked, result.sentence)
     logger.info(
         "translate user=%s attempt=%d score=%.2f action=%s timings=%s",
