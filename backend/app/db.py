@@ -21,6 +21,7 @@ COLLECTIONS = [
     "style_profiles",
     "confusion_counts",  # Echo v2, L3: per-user phoneme error counts
     "voices",  # Echo v2, B2: personal ElevenLabs voices, one owner each
+    "sentence_versions",  # Echo v2, B3: numbered versions of each sentence
 ]
 
 _client: AsyncMongoClient | None = None
@@ -80,6 +81,9 @@ async def ensure_schema(db: AsyncDatabase) -> None:
     # B2: Echo's voice id is unique; get_owned_voice looks up (owner, status).
     await db.voices.create_index([("voice_id", ASCENDING)], unique=True)
     await db.voices.create_index([("owner_user_id", ASCENDING), ("status", ASCENDING)])
+    # B3: one id per version; one "version N" per sentence (also finds the latest quickly).
+    await db.sentence_versions.create_index([("version_id", ASCENDING)], unique=True)
+    await db.sentence_versions.create_index([("sentence_id", ASCENDING), ("number", ASCENDING)], unique=True)
     await db.utterances.create_index(
         [("session_id", ASCENDING), ("created_at", DESCENDING)]
     )
