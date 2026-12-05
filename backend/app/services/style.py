@@ -1,4 +1,4 @@
-"""Style profile: how this person likes to talk, summarised by Claude every 10 approvals.
+"""Style profile: how this person likes to talk, summarised by the LLM (Claude or Gemini) every 10 approvals.
 
 The agent reads it through get_style_profile(), so its sentences sound like the user.
 """
@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 
 import anthropic
 
-from app.agent.run import FALLBACK_BETA, get_client
-from app.config import get_settings
+from app.llm import LLMProvider, LLMRefusal, get_provider
+from app.llm.anthropic_provider import AnthropicProvider
 
 logger = logging.getLogger("echo.style")
 
@@ -50,22 +50,18 @@ async def approved_sentences(db, user_id: str, limit: int = RECENT_SENTENCES) ->
 
 
 async def summarize_style(sentences: list[str], client: anthropic.AsyncAnthropic | None = None) -> dict:
-    """Ask Claude for a style profile of these sentences."""
-    s = get_settings()
-    client = client or get_client()
+    """Ask the LLM for a style profile of these sentences (a Claude client passed in means Anthropic)."""
+    provider: LLMProvider = AnthropicProvider(client) if client is not None else get_provider()
     listing = "\n".join(f"- {t}" for t in sentences)
-    response = await client.beta.messages.create(
-        model=s.agent_model,
-        max_tokens=4000,
-        system=STYLE_SYSTEM,
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": STYLE_SCHEMA}},
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
-        messages=[{"role": "user", "content": f"Sentences this person said (newest first):\n{listing}"}],
-    )
-    if response.stop_reason == "refusal":
-        raise RuntimeError("style summary declined")
-    text = next((b.text for b in response.content if b.type == "text"), "")
+    try:
+        text, _ = await provider.generate_json(
+            system=STYLE_SYSTEM,
+            user_message=f"Sentences this person said (newest first):\n{listing}",
+            schema=STYLE_SCHEMA,
+            effort="low",
+        )
+    except LLMRefusal as exc:
+        raise RuntimeError("style summary declined") from exc
     return json.loads(text)
 
 
