@@ -72,15 +72,19 @@ async def interpret(
     recent_turns: list[tuple[str, str]] | None = None,
     rejected: list[str] | None = None,
     client: anthropic.AsyncAnthropic | None = None,
+    ranked: list[tuple[str, float]] | None = None,
 ) -> AgentResult:
-    """Ask the agent for the one sentence the user meant."""
+    """Ask the agent for the one sentence the user meant.
+
+    ranked: the reranker's top 5 (text, score), best first, when RERANKER is on (L6).
+    """
     s = get_settings()
     client = client or get_client()
     started = time.perf_counter()
     messages: list[dict] = [
         {
             "role": "user",
-            "content": build_user_message(candidates, sound_matches, language_hint, personal_words, recent_turns, rejected),
+            "content": build_user_message(candidates, sound_matches, language_hint, personal_words, recent_turns, rejected, ranked),
         }
     ]
     tool_calls: list[str] = []

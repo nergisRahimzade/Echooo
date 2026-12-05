@@ -23,6 +23,7 @@ COLLECTIONS = [
     "voices",  # Echo v2, B2: personal ElevenLabs voices, one owner each
     "sentence_versions",  # Echo v2, B3: numbered versions of each sentence
     "approvals",  # Echo v2, B4: every confirm / cancel, never overwritten
+    "traces",  # Echo v2, B7: one record per sentence (guesses, scores, agent choice)
 ]
 
 _client: AsyncMongoClient | None = None
@@ -90,9 +91,10 @@ async def ensure_schema(db: AsyncDatabase) -> None:
     await db.utterances.create_index(
         [("session_id", ASCENDING), ("created_at", DESCENDING)]
     )
-    from app.services import confusion
+    from app.services import confusion, trace
 
     await confusion.ensure_indexes(db)
+    await trace.ensure_indexes(db)
     await ensure_vector_index(db)
 
 

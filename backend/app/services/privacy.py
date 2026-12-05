@@ -2,7 +2,11 @@
 
 from app.services import storage, tts
 
-USER_COLLECTIONS = ("enrollment_samples", "personal_words", "utterances", "style_profiles")
+USER_COLLECTIONS = (
+    "enrollment_samples", "personal_words", "utterances", "style_profiles",
+    "confusion_counts",  # Echo v2 L3/L7: the user's error counts
+    "traces",  # Echo v2 B7/L6: guesses and scores, which hold sentence text
+)
 
 
 async def delete_everything(db, user: dict) -> dict:

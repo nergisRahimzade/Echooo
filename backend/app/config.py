@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # Echo v2 learning (L3): starting error counts from TORGO (data/prior_torgo.json),
     # or "none" for equal starting counts.
     prior: Literal["torgo", "none"] = "torgo"
+    # L6: run phrase-bank guesses (L4) and the reranker (L5) before the agent. Off until W1's
+    # fixed rule turns it on.
+    reranker: Literal["on", "off"] = "off"
 
     @field_validator(*REQUIRED_KEYS, *OPTIONAL_KEYS, mode="before")
     @classmethod

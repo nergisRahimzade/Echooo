@@ -1,7 +1,9 @@
 """The full translate pipeline: one recording in, one clear sentence + a decision out.
 
-audio clean-up -> (Whisper candidates || sound matching || memory look-ups) -> agent -> score
+audio clean-up -> (Whisper candidates || sound matching || memory look-ups)
+-> [RERANKER=on: phrase-bank guesses (L4) + reranker top 5 (L5)] -> agent -> score
 -> action "speak" (score >= the user's threshold) or "check" (ask the user first).
+The trace (B7) records the guesses, their scores and the agent's choice.
 """
 
 import asyncio
@@ -16,8 +18,9 @@ from bson import ObjectId
 from app.agent.run import AgentError, AgentResult, interpret
 from app.agent.tools import ToolContext, get_personal_words, get_recent_turns
 from app.config import get_settings
-from app.services import sentence_versions, storage
+from app.services import sentence_versions, storage, trace
 from app.services.learning import approve_unanswered_spoken
+from app.services.rerank import RerankResult, rerank_for_user
 from app.services.asr import ASRError, Transcript, build_prompt, get_candidates
 from app.services.scoring import combined_score
 from app.services.sound_match import SoundMatch, match_sound, not_this
@@ -95,6 +98,15 @@ def _output_language(agent_lang: str, candidates: list[Transcript], main_languag
     return main_language if main_language in ("tr", "en") else "tr"
 
 
+async def rerank_step(db, user_id: str, candidates: list[Transcript], matches: list[SoundMatch], main_language: str) -> RerankResult | None:
+    """L6: L4 + L5 before the agent. Never stops the user: on any error, carry on without it."""
+    try:
+        return await rerank_for_user(db, user_id, candidates, [(m.text, m.score) for m in matches], main_language)
+    except Exception:
+        logger.exception("Reranker failed; continuing without it")
+        return None
+
+
 async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     """Run the pipeline on an already-saved upload. Returns the API response body."""
     timer = Timer()
@@ -141,6 +153,11 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     rejected = list(dict.fromkeys([*rejected, *wrong_before]))[:5]
     timer.mark("whisper+sound")
 
+    reranker_on = get_settings().reranker == "on"
+    ranked = await rerank_step(db, user_id, candidates, matches, main_language) if reranker_on else None
+    if reranker_on:
+        timer.mark("rerank")
+
     cand_texts = [c.text for c in candidates]
     match_pairs = [(m.text, m.score) for m in matches]
     # Mixed-language users: tell the agent which language each reading was forced into.
@@ -158,12 +175,13 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
             personal_words=[(w["word"], w["kind"]) for w in words],
             recent_turns=[(t["speaker"], t["text"]) for t in turns],
             rejected=rejected,
+            ranked=ranked.for_agent() if ranked else None,
         )
     except AgentError as exc:
         # Never stop the user: fall back to the best guess with a low confidence, which
         # always means "check with the user first", never "speak".
         logger.error("Agent failed, using fallback: %s", exc)
-        fallback = cand_texts[0] if cand_texts else (matches[0].text if matches else "")
+        fallback = (ranked.best if ranked else None) or (cand_texts[0] if cand_texts else (matches[0].text if matches else ""))
         result = AgentResult(sentence=fallback, confidence=0.3, language="mixed", reason=f"Agent unavailable: {exc}")
     timer.mark("agent")
 
@@ -200,6 +218,7 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     timer.mark("score")
     doc["timings"] = {**timer.marks, "total": timer.total}
     await db.utterances.insert_one(doc)
+    await write_trace(db, str(utterance_id), user_id, reranker_on, ranked, result.sentence)
     # B3: recognition's sentence becomes version 1 (sentence_id = utterance id). Nothing heard: no version.
     version = await sentence_versions.create_first_version(db, str(utterance_id), user_id, result.sentence) if result.sentence else None
     logger.info(
@@ -219,6 +238,19 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         "score_parts": score.as_dict(),
         "timings": doc["timings"],
     }
+
+
+async def write_trace(db, sentence_id: str, user_id: str, reranker_on: bool, ranked: RerankResult | None, choice: str) -> None:
+    """L6: guesses and scores into the trace (B7). A failed write never fails the translation."""
+    fields: dict = {"reranker": "on" if reranker_on else "off", "agent_choice": choice}
+    if ranked:
+        fields |= ranked.trace()
+    elif reranker_on:
+        fields["reranker_error"] = True
+    try:
+        await trace.update(db, sentence_id, user_id, fields)
+    except Exception:
+        logger.exception("Could not write the trace for %s", sentence_id)
 
 
 __all__ = ["translate", "SoundMatch"]

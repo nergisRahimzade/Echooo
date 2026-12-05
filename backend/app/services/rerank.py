@@ -25,9 +25,13 @@ L5: score every guess from four clues and keep the best 5.
   rerank(candidates, user, bank)     s(b) = w1*channel + w2*usage + w3*agree + w4*sound, top 5.
   load_weights()                     weights chosen on setup clips by eval/tune_reranker.py
                                      (data/reranker_weights.json), else all 1.
+
+L6: rerank_for_user(db, user_id, whisper, sound_matches)  L4 + L5 with the user's data from
+MongoDB; services/translate.py calls it when RERANKER=on.
 """
 from __future__ import annotations
 
+import asyncio
 import heapq
 import json
 import math
@@ -342,6 +346,71 @@ def rerank(
     weights = tuple(weights or load_weights())
     feats = features_for(candidates, user, bank, lang)
     return [Ranked(candidates[i], score(feats[i], weights), feats[i]) for i in order(feats, weights)[:k]]
+
+
+def guess_dict(g: Guess) -> dict:
+    """A guess and where it came from, for the trace (B7)."""
+    return {
+        "text": g.text,
+        "sources": list(g.sources),
+        "readings": len(g.readings),
+        "distance": None if g.distance is None else round(g.distance, 4),
+        "near": g.near,
+        "sound": g.sound,
+    }
+
+
+# --- L6: the live app ------------------------------------------------------------------------
+
+@dataclass
+class RerankResult:
+    guesses: list[Guess]
+    ranked: list[Ranked]
+    weights: tuple[float, ...]
+
+    @property
+    def best(self) -> str | None:
+        return self.ranked[0].text if self.ranked else None
+
+    def for_agent(self) -> list[tuple[str, float]]:
+        return [(r.text, r.score) for r in self.ranked]
+
+    def trace(self) -> dict:
+        return {
+            "guesses": [guess_dict(g) for g in self.guesses],
+            "top5": [r.as_dict() for r in self.ranked],
+            "weights": dict(zip(FEATURES, self.weights)),
+        }
+
+
+async def rerank_for_user(
+    db,
+    user_id: str,
+    whisper: Sequence,
+    sound_matches: Iterable = (),
+    lang: str | None = "en",
+    weights: Sequence[float] | None = None,
+    k: int = TOP_K,
+) -> RerankResult:
+    """L4 + L5 for one recording: the user's error model and phrase bank from MongoDB, extra
+    guesses from the phrase bank, then the top k by score.
+
+    lang: "tr", "en", or anything else (a "both" user) to read each sentence in its own language.
+    """
+    from app.services import confusion
+
+    user = await confusion.load_model(db, user_id)
+    bank = await load_phrase_bank(db, user_id, lang)
+    weights = tuple(weights or load_weights())
+    sound_matches = list(sound_matches)
+
+    def work() -> tuple[list[Guess], list[Ranked]]:
+        guesses = build_guesses(whisper, bank, user, lang, sound_matches)
+        return guesses, rerank(guesses, user, bank, weights, lang, k)
+
+    # Phoneme conversion and the distance loops are CPU work: keep them off the event loop.
+    guesses, ranked = await asyncio.to_thread(work)
+    return RerankResult(guesses, ranked, weights)
 
 
 def load_weights(path: Path | str | None = None) -> tuple[float, ...]:
