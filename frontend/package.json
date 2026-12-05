@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start -H 0.0.0.0",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/ts-resolve.mjs --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "lucide-react": "^1.70.0",

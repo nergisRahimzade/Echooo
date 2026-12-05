@@ -1,7 +1,13 @@
 /**
  * Typed client for the Echo backend. One function per endpoint in the API contract
  * (docs/Echo-Build-Tasks.md). Every screen talks to the server only through this file.
+ *
+ * Echo v2 (C1, Coby): two additions to v1's client:
+ *  - B1: every request carries `Authorization: Bearer <token>` once the user has a token (lib/user.ts).
+ *  - B5: speakApproved() calls POST /speak with only {sentence_id, version_id}: never text, never a voice id.
  */
+
+import { loadToken } from "@/lib/user";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -54,19 +60,28 @@ export interface FeedbackResult {
 // ---------- Low-level helpers ----------
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
+  status: number;
+  // Field written out (not a `public status` parameter property) so Node can run this file in tests.
+  constructor(status: number, message: string) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
   }
+}
+
+/** Adds the signed-in user's token (B1) to a request's headers. No token yet: headers unchanged. */
+function withAuth(init: RequestInit = {}): RequestInit {
+  const token = loadToken();
+  if (!token) return init;
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+  return { ...init, headers };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, init);
+    res = await fetch(`${API_URL}${path}`, withAuth(init));
   } catch {
     throw new ApiError(0, "Cannot reach the Echo server.");
   }
@@ -258,11 +273,14 @@ export function sendFeedback(params: {
 export async function tts(text: string, language: Language, voice?: string): Promise<Blob> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/tts`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language, voice }),
-    });
+    res = await fetch(
+      `${API_URL}/tts`,
+      withAuth({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language, voice }),
+      }),
+    );
   } catch {
     throw new ApiError(0, "Cannot reach the Echo server.");
   }
@@ -287,4 +305,30 @@ export function getProgress(userId: string): Promise<Progress> {
 /** Delete everything Echo stores about the user (documents, recordings, cached audio). */
 export function deleteUserData(userId: string): Promise<{ ok: boolean }> {
   return request(`/users/${encodeURIComponent(userId)}/data`, { method: "DELETE" });
+}
+
+/**
+ * B5 play contract: "play sentence S, version V". The backend looks up the text and the user's voice
+ * and refuses (403) unless the caller owns the sentence, V is its latest version, the caller's
+ * latest approval of V is "confirm", and the caller owns the voice.
+ * Sends ONLY {sentence_id, version_id} plus the token. Never add text or a voice id here.
+ * UNCONFIRMED with Backend: the reply is assumed to be the audio itself (audio/mpeg).
+ */
+export async function speakApproved(sentenceId: string, versionId: string, signal?: AbortSignal): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `${API_URL}/speak`,
+      withAuth({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sentence_id: sentenceId, version_id: versionId }),
+        signal,
+      }),
+    );
+  } catch {
+    throw new ApiError(0, signal?.aborted ? "Stopped." : "Cannot reach the Echo server.");
+  }
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  return res.blob();
 }
