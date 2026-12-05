@@ -1,6 +1,7 @@
 import EnrollFlow from "@/components/EnrollFlow";
 import Header from "@/components/Header";
 import MainNav from "@/components/MainNav";
+import PageTransition from "@/components/PageTransition";
 import UsageGuide from "@/components/UsageGuide";
 import UserGate from "@/components/UserGate";
 
@@ -11,9 +12,11 @@ export default function EnrollPage() {
         <MainNav current="/enroll" />
       </Header>
       <UserGate>
-        <main className="flex flex-1 flex-col">
-          <EnrollFlow />
-        </main>
+        <PageTransition>
+          <main className="flex flex-1 flex-col">
+            <EnrollFlow />
+          </main>
+        </PageTransition>
         <UsageGuide page="enroll" />
       </UserGate>
     </div>

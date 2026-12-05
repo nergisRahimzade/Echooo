@@ -143,3 +143,35 @@ button {
 .whale-seaglow {
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--primary) 9%, transparent));
 }
+
+/* ---------- Page transitions (components/PageTransition.tsx) ----------
+   The new page surfaces: it fades in from a soft blur while rising a few pixels, like something coming
+   up through water. Moving along the header nav slides it in from that side instead (--page-from-x is
+   set from <html data-nav-dir> by MainNav). Only page content moves; the header and the ocean strip
+   stay put, so there is always something steady to look at. backwards fill: once done, the page has
+   no transform left (no stray stacking context, nothing blurry). */
+@keyframes page-surface {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    translate: var(--page-from-x, 0) var(--page-from-y, 14px);
+  }
+  60% { filter: blur(0); }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    translate: 0 0;
+  }
+}
+.page-enter {
+  animation: page-surface 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+:root[data-nav-dir="forward"] { --page-from-x: 40px; --page-from-y: 0px; }
+:root[data-nav-dir="back"] { --page-from-x: -40px; --page-from-y: 0px; }
+@keyframes page-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: page-fade 160ms ease-out backwards; }
+}

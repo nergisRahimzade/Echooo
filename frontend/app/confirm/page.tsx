@@ -1,5 +1,6 @@
 import ConfirmScreen from "@/components/ConfirmScreen";
 import Header from "@/components/Header";
+import PageTransition from "@/components/PageTransition";
 import UserGate from "@/components/UserGate";
 import { confirmApiMode } from "@/lib/confirm/adapter";
 
@@ -19,7 +20,7 @@ export default function ConfirmPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
-      {mode === "real" ? <UserGate>{screen}</UserGate> : screen}
+      <PageTransition>{mode === "real" ? <UserGate>{screen}</UserGate> : screen}</PageTransition>
     </div>
   );
 }
