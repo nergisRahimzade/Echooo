@@ -3,11 +3,11 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.db import get_db
-from app.ids import require_user
+from app.auth import current_user, ensure_same_user
 
 router = APIRouter(tags=["learning"])
 
@@ -33,13 +33,15 @@ class UtteranceOut(BaseModel):
 
 @router.get("/utterances", response_model=list[UtteranceOut])
 async def list_utterances(
-    user_id: str = Query(...),
+    user_id: str | None = Query(None),  # ignored: the token decides
     status: Status | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
+    caller: dict = Depends(current_user),
 ) -> list[UtteranceOut]:
     """Newest first. Only the user's own speech (not the other person's typed turns)."""
     db = get_db()
-    await require_user(db, user_id)
+    ensure_same_user(user_id, caller)
+    user_id = str(caller["_id"])
     query: dict = {"user_id": user_id, "speaker": "user"}
     if status:
         query["status"] = status

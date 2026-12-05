@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from app.config import get_settings
 from app.db import get_db
-from app.ids import require_user
+from app.auth import current_user, ensure_same_user, issue_token
 from app.services import privacy, voices
 from app.services.phrases import supported_languages
 
@@ -67,7 +67,10 @@ class UpdateUser(BaseModel):
 
 @router.post("/users", status_code=201)
 async def create_user(body: CreateUser) -> dict:
-    """Sign up: save the user's name, main language and consent. Returns the new user_id."""
+    """Sign up: save the user's name, main language and consent.
+
+    Returns {"user_id", "token"}. The token is shown only this once (only its hash is stored);
+    the app sends it as `Authorization: Bearer <token>` on every later request."""
     if not body.consent:
         raise HTTPException(
             status_code=400,
@@ -82,7 +85,8 @@ async def create_user(body: CreateUser) -> dict:
         "created_at": datetime.now(UTC),
     }
     result = await get_db().users.insert_one(doc)
-    return {"user_id": str(result.inserted_id)}
+    token = await issue_token(get_db(), result.inserted_id)
+    return {"user_id": str(result.inserted_id), "token": token}
 
 
 def user_out(user: dict) -> UserOut:
@@ -100,18 +104,18 @@ def user_out(user: dict) -> UserOut:
 
 
 @router.get("/users/{user_id}", response_model=UserOut)
-async def get_user(user_id: str) -> UserOut:
-    """Used by the app on start-up to check the saved user still exists."""
-    return user_out(await require_user(get_db(), user_id))
+async def get_user(user_id: str, caller: dict = Depends(current_user)) -> UserOut:
+    """Used by the app on start-up to check the saved user (and token) still exist."""
+    ensure_same_user(user_id, caller)
+    return user_out(caller)
 
 
 @router.delete("/users/{user_id}/data")
-async def delete_user_data(user_id: str) -> dict:
+async def delete_user_data(user_id: str, caller: dict = Depends(current_user)) -> dict:
     """Delete everything Echo stores about this user: every document, every recording, and the
     cached spoken audio of their sentences. Cannot be undone."""
-    db = get_db()
-    user = await require_user(db, user_id)
-    return {"ok": True, **await privacy.delete_everything(db, user)}
+    ensure_same_user(user_id, caller)
+    return {"ok": True, **await privacy.delete_everything(get_db(), caller)}
 
 
 @router.get("/demo", response_model=UserOut)
@@ -124,10 +128,10 @@ async def demo_user() -> UserOut:
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
-async def update_user(user_id: str, body: UpdateUser) -> UserOut:
+async def update_user(user_id: str, body: UpdateUser, caller: dict = Depends(current_user)) -> UserOut:
     """Change the user's settings (for now: the voice Echo speaks with)."""
-    db = get_db()
-    user = await require_user(db, user_id)
+    ensure_same_user(user_id, caller)
+    db, user = get_db(), caller
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"voice": body.voice}})
     return user_out({**user, "voice": body.voice})
 
@@ -137,10 +141,10 @@ MILESTONES = [10, 25, 50, 100, 200, 500, 1000]
 
 
 @router.get("/users/{user_id}/progress")
-async def progress(user_id: str) -> dict:
+async def progress(user_id: str, caller: dict = Depends(current_user)) -> dict:
     """How much Echo has learned about this user (for the progress ring and helpers)."""
-    db = get_db()
-    user = await require_user(db, user_id)
+    ensure_same_user(user_id, caller)
+    db, user = get_db(), caller
     learned = await db.utterances.count_documents({"user_id": user_id, "speaker": "user", "status": "approved"})
     corrected = await db.utterances.count_documents({"user_id": user_id, "status": "approved", "was_corrected": True})
     samples = await db.enrollment_samples.count_documents({"user_id": user_id})

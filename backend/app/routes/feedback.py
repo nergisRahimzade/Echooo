@@ -3,9 +3,10 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+from app.auth import current_user_id
 from app.db import get_db
 from app.ids import parse_id
 from app.services import learning, threshold
@@ -30,7 +31,7 @@ class FeedbackIn(BaseModel):
 
 
 @router.post("/feedback")
-async def feedback(body: FeedbackIn) -> dict:
+async def feedback(body: FeedbackIn, caller_id: str = Depends(current_user_id)) -> dict:
     """Record the user's verdict and say what the app should do next.
 
     next_action: "speak"  - say the sentence aloud now (thumbs up after a check)
@@ -40,7 +41,8 @@ async def feedback(body: FeedbackIn) -> dict:
     """
     db = get_db()
     utt = await db.utterances.find_one({"_id": parse_id(body.utterance_id, "utterance")})
-    if utt is None or utt.get("speaker") == "other":
+    # Someone else's sentence looks exactly like a missing one: no approving it, no probing for it.
+    if utt is None or utt.get("speaker") == "other" or utt.get("user_id") != caller_id:
         raise HTTPException(status_code=404, detail="Utterance not found")
 
     now = datetime.now(UTC)
