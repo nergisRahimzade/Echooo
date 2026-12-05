@@ -12,7 +12,7 @@ from app import db
 from app.config import get_settings
 from app.services import elevenlabs
 from app.services.asr import close_shared_client
-from app.routes import enroll, feedback, phrases, translate, tts, turns, users, utterances, words, sentences
+from app.routes import enroll, feedback, phrases, translate, tts, turns, users, utterances, words, sentences, traces
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -63,6 +63,7 @@ app.include_router(feedback.router)
 app.include_router(tts.router)
 app.include_router(utterances.router)
 app.include_router(sentences.router)
+app.include_router(traces.router)
 
 
 @app.get("/health")

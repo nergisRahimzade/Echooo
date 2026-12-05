@@ -40,6 +40,7 @@ from app.auth import current_user, current_user_id
 from app.db import get_db
 from app.services import learning_hook, tts, voices
 from app.services import sentence_versions as sv
+from app.services.traces import record_trace_fields
 
 logger = logging.getLogger("echo.sentences")
 
@@ -92,7 +93,9 @@ async def fix(sentence_id: str, body: FixIn, caller_id: str = Depends(current_us
     It needs the user's own confirm before it can ever be spoken."""
     db = get_db()
     await owned_latest(db, sentence_id, caller_id)
-    return await sv.create_version(db, sentence_id, caller_id, body.text, author=body.author, created_by=caller_id)
+    version = await sv.create_version(db, sentence_id, caller_id, body.text, author=body.author, created_by=caller_id)
+    await record_trace_fields(sentence_id, user_id=caller_id, version_id=version["version_id"], confirmed=False, learning=None)
+    return version
 
 
 @router.post("/sentences/{sentence_id}/confirm")
@@ -102,10 +105,13 @@ async def confirm(sentence_id: str, body: VersionRef, caller_id: str = Depends(c
     if version["version_id"] != latest["version_id"]:
         raise HTTPException(status_code=409, detail="not_latest_version")
     approval = await record(db, version, caller_id, "confirm")
+    learning = None
     try:
-        await learning_hook.on_confirm(db, caller_id, sentence_id, version)
+        learning = await learning_hook.on_confirm(db, caller_id, sentence_id, version)
     except Exception:  # learning must never block or undo a confirm
         logger.exception("learning_hook.on_confirm failed for version %s", version["version_id"])
+    await record_trace_fields(sentence_id, user_id=caller_id, version_id=version["version_id"], confirmed=True,
+                              learning=learning if isinstance(learning, dict) else None)
     return approval
 
 
@@ -113,7 +119,9 @@ async def confirm(sentence_id: str, body: VersionRef, caller_id: str = Depends(c
 async def cancel(sentence_id: str, body: VersionRef, caller_id: str = Depends(current_user_id)) -> dict:
     db = get_db()
     version, _ = await owned_version(db, sentence_id, body.version_id, caller_id)
-    return await record(db, version, caller_id, "cancel")
+    approval = await record(db, version, caller_id, "cancel")
+    await record_trace_fields(sentence_id, user_id=caller_id, version_id=version["version_id"], confirmed=False)
+    return approval
 
 
 SPEAK_FIELDS = {"sentence_id", "version_id"}
