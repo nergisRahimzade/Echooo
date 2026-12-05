@@ -9,7 +9,7 @@ import Header from "@/components/Header";
 import SpeakButton from "@/components/SpeakButton";
 import UsageGuide from "@/components/UsageGuide";
 import { ApiError, createUser, getDemoUser } from "@/lib/api";
-import { saveUser, speakingLanguage, type MainLanguage } from "@/lib/user";
+import { saveToken, saveUser, speakingLanguage, type MainLanguage } from "@/lib/user";
 import { translate, useI18n } from "@/lib/i18n";
 
 const LANGUAGES: { value: MainLanguage; flags: FlagCode[]; label: string }[] = [
@@ -50,8 +50,9 @@ export default function OnboardingPage() {
     setSaving(true);
     setError(null);
     try {
-      const { user_id } = await createUser(name.trim(), language, consent);
+      const { user_id, token } = await createUser(name.trim(), language, consent);
       saveUser({ user_id, name: name.trim(), main_language: language });
+      saveToken(user_id, token); // B1: every later request sends it as Authorization: Bearer
       setLang(uiLang); // remember the interface language that was used to sign up
       router.replace("/enroll"); // next step: teach Echo your voice
     } catch (err) {
