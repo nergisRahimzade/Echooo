@@ -4,6 +4,7 @@ Echo turns your speech into a sentence you confirm, learns from every fix, and s
 
 Built for the Sapiens Voice track on top of Echo v1 (Capital Hacks). The paths here match Echo v1's layout, so v1's code can be copied in without overwriting anything. This repo holds only the files Echo v2 adds.
 
+
 ## Layout
 
 ```
