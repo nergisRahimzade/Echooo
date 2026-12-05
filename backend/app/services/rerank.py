@@ -1,7 +1,6 @@
 """L4-L5 Phrase-bank guesses and reranker (Nergis): weighted_distance(h, b, user), rerank(candidates, user) -> top 5.
 
-L4 (this file so far): when a Whisper guess sounds like something the user said before, add
-that sentence as a guess.
+L4: when a Whisper guess sounds like something the user said before, add that sentence as a guess.
 
   weighted_distance(h, b, user)  noisy-channel distance between a Whisper guess h and a
                                  sentence b: the cheapest way to turn b's phonemes into h's,
@@ -17,14 +16,25 @@ that sentence as a guess.
 
 The phrase bank is what v1 already learns: the user's approved sentences (weighted by how
 often they were approved) and their enrollment phrases.
+
+L5: score every guess from four clues and keep the best 5.
+
+  features_for(guesses, user, bank)  channel (-mean weighted distance to the Whisper guesses),
+                                     usage (add-one log share of the phrase bank), agree (how
+                                     many Whisper runs produced it), sound (sound-match score).
+  rerank(candidates, user, bank)     s(b) = w1*channel + w2*usage + w3*agree + w4*sound, top 5.
+  load_weights()                     weights chosen on setup clips by eval/tune_reranker.py
+                                     (data/reranker_weights.json), else all 1.
 """
 from __future__ import annotations
 
 import heapq
+import json
 import math
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 from typing import Iterable, Mapping, Protocol, Sequence
 
 from app.services.phonetics import GAP, to_phonemes
@@ -123,6 +133,7 @@ class Guess:
     readings: list[str] = field(default_factory=list)  # Whisper readings that produced it
     distance: float | None = None  # phrase bank: weighted distance to the nearest Whisper guess
     near: str | None = None  # phrase bank: the Whisper guess it sounds like
+    sound: float | None = None  # sound match: 0-1 similarity to the user's recordings of it
 
     @property
     def key(self) -> str:
@@ -134,10 +145,24 @@ class Guess:
 
 
 def _text_and_readings(w) -> tuple[str, list[str]]:
+    """A Whisper guess as (text, readings): a string, a cached dict, or an asr.Transcript."""
     if isinstance(w, str):
         return w, ["whisper"]
+    if isinstance(w, Mapping):
+        return w.get("text") or "", list(w.get("readings") or []) or ["whisper"]
     readings = list(getattr(w, "readings", None) or []) or [getattr(w, "reading", "whisper")]
     return w.text, readings
+
+
+def _text_and_score(m) -> tuple[str, float | None]:
+    """A sound match as (text, score): a string, a (text, score) pair, a dict or a SoundMatch."""
+    if isinstance(m, str):
+        return m, None
+    if isinstance(m, Mapping):
+        return m.get("text") or "", m.get("score")
+    if isinstance(m, tuple):
+        return m[0], m[1]
+    return m.text, getattr(m, "score", None)
 
 
 def build_guesses(
@@ -145,7 +170,7 @@ def build_guesses(
     bank: Iterable[str],
     user: ErrorModel,
     lang: str | None = "en",
-    sound_matches: Iterable[str] = (),
+    sound_matches: Iterable = (),
     k: int = K_PHRASES,
 ) -> list[Guess]:
     """All guesses for one recording, duplicates removed, each with where it came from.
@@ -173,10 +198,13 @@ def build_guesses(
         g.readings.extend(readings)
         whisper_texts.append(g.text)
 
-    for text in sound_matches:
+    for m in sound_matches:
+        text, score = _text_and_score(m)
         g = get(text)
         if g is not None:
             g.add_source("sound_match")
+            if score is not None and (g.sound is None or score > g.sound):
+                g.sound = float(score)
 
     bank = list(dict.fromkeys(b for b in bank if normalize(b)))
     found: list[tuple[float, str, str]] = []
@@ -214,7 +242,7 @@ async def gather_guesses(
     user_id: str,
     whisper: Sequence,
     lang: str | None = "en",
-    sound_matches: Iterable[str] = (),
+    sound_matches: Iterable = (),
     user: ErrorModel | None = None,
     bank: Mapping[str, float] | None = None,
     k: int = K_PHRASES,
@@ -227,3 +255,99 @@ async def gather_guesses(
     if bank is None:
         bank = await load_phrase_bank(db, user_id, lang)
     return build_guesses(whisper, bank, user, lang, sound_matches, k)
+
+
+# --- L5: reranker -------------------------------------------------------------------
+#
+#   s(b) = w1 * log P_ch(H | b) + w2 * log P_usage(b) + w3 * n_agree(b) + w4 * sound(b)
+#
+#   log P_ch(H | b) = -(1/|H|) * sum over Whisper guesses h of weighted_distance(h, b)
+#   log P_usage(b)  = log((usage(b) + 1) / (total usage + bank size + 1))   (add-one; unseen > 0)
+#   n_agree(b)      = how many Whisper runs produced b
+#   sound(b)        = the existing sound-match similarity (0-1), 0 when not matched
+
+FEATURES = ("channel", "usage", "agree", "sound")
+WEIGHT_GRID = (0.0, 0.5, 1.0, 2.0)
+DEFAULT_WEIGHTS = (1.0, 1.0, 1.0, 1.0)  # until eval/tune_reranker.py writes data/reranker_weights.json
+TOP_K = 5
+DEFAULT_WEIGHTS_PATH = Path(__file__).resolve().parents[3] / "data" / "reranker_weights.json"
+
+
+@dataclass
+class Ranked:
+    guess: Guess
+    score: float
+    features: dict[str, float]
+
+    @property
+    def text(self) -> str:
+        return self.guess.text
+
+    def as_dict(self) -> dict:
+        """For the trace (B7) and the agent prompt (L6)."""
+        return {
+            "text": self.guess.text,
+            "score": round(self.score, 4),
+            "features": {k: round(v, 4) for k, v in self.features.items()},
+            "sources": list(self.guess.sources),
+        }
+
+
+def _usage_table(bank: Mapping[str, float] | None) -> tuple[dict[str, float], float, int]:
+    table: dict[str, float] = {}
+    for text, weight in (bank or {}).items():
+        key = normalize(text)
+        if key:
+            table[key] = table.get(key, 0.0) + max(float(weight), 0.0)
+    return table, sum(table.values()), len(table)
+
+
+def features_for(
+    guesses: Sequence[Guess], user: ErrorModel, bank: Mapping[str, float] | None = None, lang: str | None = "en"
+) -> list[dict[str, float]]:
+    """The four clues for every guess (same order as `guesses`)."""
+    heard = [g.text for g in guesses if "whisper" in g.sources]
+    usage, total, size = _usage_table(bank)
+    out = []
+    for g in guesses:
+        channel = -sum(weighted_distance(h, g.text, user, lang) for h in heard) / len(heard) if heard else 0.0
+        out.append({
+            "channel": channel,
+            "usage": math.log((usage.get(g.key, 0.0) + 1.0) / (total + size + 1.0)),
+            "agree": float(len(g.readings)) if "whisper" in g.sources else 0.0,
+            "sound": float(g.sound or 0.0),
+        })
+    return out
+
+
+def score(features: Mapping[str, float], weights: Sequence[float]) -> float:
+    return sum(w * features[name] for w, name in zip(weights, FEATURES))
+
+
+def order(feats: Sequence[Mapping[str, float]], weights: Sequence[float]) -> list[int]:
+    """Indices from best to worst score; ties keep the original order."""
+    scores = [score(f, weights) for f in feats]
+    return sorted(range(len(feats)), key=lambda i: (-scores[i], i))
+
+
+def rerank(
+    candidates: Sequence[Guess],
+    user: ErrorModel,
+    bank: Mapping[str, float] | None = None,
+    weights: Sequence[float] | None = None,
+    lang: str | None = "en",
+    k: int = TOP_K,
+) -> list[Ranked]:
+    """Score every guess from the four clues and keep the best k (5), best first."""
+    weights = tuple(weights or load_weights())
+    feats = features_for(candidates, user, bank, lang)
+    return [Ranked(candidates[i], score(feats[i], weights), feats[i]) for i in order(feats, weights)[:k]]
+
+
+def load_weights(path: Path | str | None = None) -> tuple[float, ...]:
+    """Weights chosen by eval/tune_reranker.py, or DEFAULT_WEIGHTS before it has run."""
+    path = Path(path or DEFAULT_WEIGHTS_PATH)
+    if not path.exists():
+        return DEFAULT_WEIGHTS
+    weights = json.loads(path.read_text(encoding="utf-8"))["weights"]
+    return tuple(float(weights[name]) for name in FEATURES)
