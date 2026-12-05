@@ -8,6 +8,7 @@ to the browser voice and to text-similarity search without them.
 """
 
 import os
+from typing import Literal
 from functools import lru_cache
 from pathlib import Path
 
@@ -82,6 +83,9 @@ class Settings(BaseSettings):
     agent_effort: str = "low"
     embedding_model: str = "voyage-3.5"
     embedding_dims: int = 1024
+    # Echo v2 learning (L3): starting error counts from TORGO (data/prior_torgo.json),
+    # or "none" for equal starting counts.
+    prior: Literal["torgo", "none"] = "torgo"
 
     @field_validator(*REQUIRED_KEYS, *OPTIONAL_KEYS, mode="before")
     @classmethod

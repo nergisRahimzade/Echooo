@@ -19,6 +19,7 @@ COLLECTIONS = [
     "personal_words",
     "utterances",
     "style_profiles",
+    "confusion_counts",  # Echo v2, L3: per-user phoneme error counts
 ]
 
 _client: AsyncMongoClient | None = None
@@ -74,6 +75,9 @@ async def ensure_schema(db: AsyncDatabase) -> None:
     await db.utterances.create_index(
         [("session_id", ASCENDING), ("created_at", DESCENDING)]
     )
+    from app.services import confusion
+
+    await confusion.ensure_indexes(db)
     await ensure_vector_index(db)
 
 
