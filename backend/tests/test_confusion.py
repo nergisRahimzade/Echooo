@@ -57,11 +57,21 @@ def test_prior_keeps_the_torgo_pattern(tmp_path):
     assert prior.p_pop("N", GAP) > prior.p_pop("N", "M")  # TORGO speakers drop N here
 
 
-def test_unknown_sounds_get_equal_starting_counts(tmp_path):
+def test_unknown_sounds_get_equal_counts_for_every_mistake(tmp_path):
     prior = torgo_prior(tmp_path)
     p = "ɯ"  # Turkish sound, TORGO is English
-    values = {prior.p_pop(p, q) for q in prior.columns(p)}
-    assert len(values) == 1 and values.pop() > 0
+    mistakes = {prior.p_pop(p, q) for q in prior.columns(p) if q != p}
+    assert len(mistakes) == 1 and mistakes.pop() > 0  # every mistake equally likely
+    assert prior.p_pop(p, p) == confusion.FALLBACK_MATCH  # but usually heard as itself
+    assert math.isclose(sum(prior.p_pop(p, q) for q in prior.columns(p)), 1.0, abs_tol=1e-9)
+
+
+def test_l2_uniform_file_loads_as_the_fallback(tmp_path):
+    out = tmp_path / "prior_torgo.json"
+    prior_torgo.run(tmp_path / "no-cache", out, ["F01"], uniform=True)
+    prior = confusion.load_prior(out, mode="torgo")
+    assert prior.source == "uniform" and not prior.rows
+    assert prior.p_pop("N", "N") > prior.p_pop("N", "M")
 
 
 def test_gap_to_gap_is_not_an_edit():
