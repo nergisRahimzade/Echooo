@@ -177,4 +177,5 @@ async def speak(body: dict = Body(...), caller: dict = Depends(current_user)) ->
     except tts.TTSUnavailable:
         logger.warning("speak: ElevenLabs failed for version %s", version_id)
         raise HTTPException(status_code=502, detail="voice_service_failed") from None
+    await record_trace_fields(sentence_id, played_at=datetime.now(UTC), played_version_id=version_id)  # H1 outcome
     return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})

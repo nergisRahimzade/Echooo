@@ -45,6 +45,8 @@ class Transcript:
     forced_language: str | None = None  # the language Whisper was told to use (None = auto-detect)
     # Every reading that produced this same text, e.g. ["tr", "en", "auto:en"] (filled when merging).
     readings: list[str] = field(default_factory=list)
+    # H5: which audio this guess came from: "original", "cleaned" (noise filter) or "both".
+    audio: str = "original"
 
     @property
     def reading(self) -> str:

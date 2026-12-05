@@ -84,3 +84,40 @@ def load_wav(path: Path) -> np.ndarray:
             raise AudioError(f"{path.name} is not 16-bit mono WAV; convert it first")
         frames = w.readframes(w.getnframes())
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+# --- H2: keep the room sound -----------------------------------------------------------------
+# The trimmed WAV above (for Whisper, as today) loses the silence before speech and replaces it
+# with padded digital silence. That silence is where the room is heard, so noise measurement (H3)
+# reads the UNTRIMMED recording instead: decoded straight to 16 kHz mono, never padded.
+
+
+def load_untrimmed_sync(src: Path) -> np.ndarray:
+    """The whole recording as 16 kHz mono float32 in [-1, 1]: no trimming, no padding."""
+    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-i", str(src), "-vn",
+           "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "s16le", "-acodec", "pcm_s16le", "-"]
+    result = subprocess.run(cmd, capture_output=True, timeout=60)
+    if result.returncode != 0:
+        raise AudioError(f"ffmpeg could not decode {Path(src).name}: {result.stderr.decode(errors='replace').strip()[:300]}")
+    return np.frombuffer(result.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+async def load_untrimmed(src: Path) -> np.ndarray:
+    return await run_in_threadpool(load_untrimmed_sync, src)
+
+
+def write_wav(path: Path, samples: np.ndarray, sample_rate: int = SAMPLE_RATE) -> Path:
+    """Write float samples in [-1, 1] as 16-bit mono WAV (e.g. the cleaned copy for Whisper, H5)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sample_rate)
+        w.writeframes(pcm.tobytes())
+    return path
+
+
+def prepare_sync(src: Path, dst: Path | None = None) -> tuple[Path, np.ndarray]:
+    """(trimmed 16 kHz WAV for Whisper, untrimmed 16 kHz samples for noise measurement)."""
+    return convert_to_wav_sync(src, dst, trim=True), load_untrimmed_sync(src)

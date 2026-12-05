@@ -18,13 +18,15 @@ from bson import ObjectId
 from app.agent.run import AgentError, AgentResult, interpret
 from app.agent.tools import ToolContext, get_personal_words, get_recent_turns
 from app.config import get_settings
-from app.services import sentence_versions, storage
+from app.services import audio as audio_io
+from app.services import noise, sentence_versions, storage
 from app.services.traces import record_trace_fields
 from app.services.learning import approve_unanswered_spoken
 from app.services.rerank import RerankResult, rerank_for_user
 from app.services.asr import ASRError, Transcript, build_prompt, get_candidates
 from app.services.scoring import combined_score
 from app.services.sound_match import SoundMatch, match_sound, not_this
+from app.text import normalize
 from app.services.voiceprint import Voiceprint, fingerprint_upload
 
 logger = logging.getLogger("echo.translate")
@@ -132,10 +134,10 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
     wav = storage.absolute_path(fp["wav_path"])
     timer.mark("audio+memory")
 
-    async def candidates_task() -> list[Transcript]:
+    async def whisper(path: Path) -> list[Transcript]:
         try:
             return await get_candidates(
-                Path(wav),
+                path,
                 _whisper_language(main_language),
                 prompt or None,
                 languages=MIXED_LANGUAGES if main_language == "both" else None,
@@ -143,6 +145,19 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         except ASRError as exc:
             logger.error("Whisper failed: %s", exc)
             return []
+
+    noise_mode = get_settings().noise_cleanup
+    noise_info: dict = {}
+
+    async def candidates_task() -> list[Transcript]:
+        # H5: the original recording always goes to Whisper. With NOISE_CLEANUP=wiener, a cleaned
+        # copy goes too, in parallel, as extra guesses only; a quiet room makes no extra call.
+        if noise_mode != "wiener":
+            return await whisper(Path(wav))
+        original = asyncio.create_task(whisper(Path(wav)))
+        noise_info.update(await noise_step(storage.absolute_path(audio_path), Path(wav)))
+        cleaned = await whisper(noise_info["cleaned_path"]) if noise_info.get("cleaned_path") else []
+        return merge_audio_guesses(await original, cleaned)
 
     query = Voiceprint(vector=fp["audio_vector"], frames=fp["audio_frames"])
     candidates, matches, wrong_before = await asyncio.gather(
@@ -201,7 +216,7 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         "audio_path": audio_path,
         **fp,
         "candidates": [
-            {"text": c.text, "language": c.language, "prompt_used": c.prompt_used, "temperature": c.temperature, "avg_logprob": c.avg_logprob}
+            {"text": c.text, "language": c.language, "prompt_used": c.prompt_used, "temperature": c.temperature, "avg_logprob": c.avg_logprob, "audio": c.audio}
             for c in candidates
         ],
         "sound_matches": [{"text": m.text, "score": m.score, "source": m.source, "ref_id": m.ref_id, "corrected": m.corrected} for m in matches],
@@ -225,6 +240,10 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         await record_trace_fields(str(utterance_id), user_id=user_id, version_id=version["version_id"],
                                   confirmed=False, learning=None, action=action, score=score.score)
     await record_reranker(str(utterance_id), user_id, reranker_on, ranked, result.sentence)
+    if noise_mode == "wiener":  # H5: SNR and whether the cleaned audio was used, into the trace (B7)
+        await record_trace_fields(str(utterance_id), user_id=user_id, noise_cleanup=noise_mode,
+                                  snr_db=noise_info.get("snr_db"), cleaned_audio=bool(noise_info.get("cleaned_path")),
+                                  guess_audio=[c.audio for c in candidates])
     logger.info(
         "translate user=%s attempt=%d score=%.2f action=%s timings=%s",
         user_id, attempt, score.score, action, doc["timings"],
@@ -242,6 +261,42 @@ async def translate(db, user: dict, session_id: str, audio_path: str) -> dict:
         "score_parts": score.as_dict(),
         "timings": doc["timings"],
     }
+
+
+async def noise_step(src: Path, wav: Path) -> dict:
+    """H3-H5: measure the room on the UNTRIMMED recording; in a noisy room write a cleaned copy.
+    Returns {"snr_db", "cleaned_path"}. Never stops the user: any error means no cleaned guess."""
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        samples = await audio_io.load_untrimmed(src)
+        snr = await run_in_threadpool(noise.estimate_snr, samples)
+        cleaned = await run_in_threadpool(noise.clean, samples, audio_io.SAMPLE_RATE, snr) if snr is not None else None
+        path = None
+        if cleaned is not None:
+            path = await run_in_threadpool(audio_io.write_wav, wav.with_name(f"{wav.stem}.cleaned.wav"), cleaned)
+        return {"snr_db": None if snr is None else round(snr, 1), "cleaned_path": path}
+    except Exception:
+        logger.exception("Noise step failed; using the original audio only")
+        return {"snr_db": None, "cleaned_path": None}
+
+
+def merge_audio_guesses(original: list[Transcript], cleaned: list[Transcript]) -> list[Transcript]:
+    """Original guesses first; cleaned-audio guesses only add to them. The same words from both
+    audios become one guess tagged "both"."""
+    merged = list(original)
+    by_text = {normalize(c.text): c for c in merged}
+    for c in cleaned:
+        key = normalize(c.text)
+        if key in by_text:
+            by_text[key].audio = "both"
+            by_text[key].readings.extend(f"cleaned:{r}" for r in (c.readings or [c.reading]))
+        else:
+            c.audio = "cleaned"
+            c.readings = [f"cleaned:{r}" for r in (c.readings or [c.reading])]
+            by_text[key] = c
+            merged.append(c)
+    return merged
 
 
 async def record_reranker(sentence_id: str, user_id: str, reranker_on: bool, ranked: RerankResult | None, choice: str) -> None:
