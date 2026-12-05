@@ -30,6 +30,15 @@ _TR_TABLE = {
     "q": ["k"], "w": ["v"], "x": ["k", "s"],
 }
 
+# The 39 ARPAbet phonemes g2p_en produces (stress removed).
+ARPABET = (
+    "AA", "AE", "AH", "AO", "AW", "AY", "B", "CH", "D", "DH", "EH", "ER", "EY",
+    "F", "G", "HH", "IH", "IY", "JH", "K", "L", "M", "N", "NG", "OW", "OY", "P",
+    "R", "S", "SH", "T", "TH", "UH", "UW", "V", "W", "Y", "Z", "ZH",
+)
+# Every symbol the Turkish table can produce.
+TURKISH_PHONEMES = tuple(sorted({p for phones in _TR_TABLE.values() for p in phones}))
+
 _STRESS = re.compile(r"\d")
 
 
