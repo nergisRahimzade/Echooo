@@ -50,9 +50,7 @@ export function clearUser(): void {
 // ---------- B1 user token (Echo v2, C1) ----------
 // Stored with the user_id it belongs to and handed out only while that same user is signed in,
 // so switching users on this browser never sends an old token.
-// NOT YET WIRED: Backend has not documented how B1 hands the token to the app (e.g. in the
-// POST /users reply). When it does, call saveToken() there. Until then loadToken() returns null
-// and requests go out without an Authorization header, exactly as in v1.
+// POST /users returns {user_id, token}; the onboarding page saves it with saveToken().
 
 export function saveToken(userId: string, token: string): void {
   try {

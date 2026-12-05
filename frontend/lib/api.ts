@@ -149,12 +149,13 @@ export interface VoiceList {
   missing: VoiceKind[];
 }
 
-/** Sign up. `mainLanguage` "both" = the user mixes Turkish and English. */
+/** Sign up. `mainLanguage` "both" = the user mixes Turkish and English.
+ * The reply carries the user's B1 token, returned only this once: save it with saveToken(). */
 export function createUser(
   name: string,
   mainLanguage: Language | "both",
   consent: boolean,
-): Promise<{ user_id: string }> {
+): Promise<{ user_id: string; token: string }> {
   return postJson("/users", { name, main_language: mainLanguage, consent });
 }
 
