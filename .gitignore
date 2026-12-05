@@ -1,0 +1,41 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Participant and dataset audio: never commit (consent)
+*.wav
+*.webm
+*.mp3
+*.m4a
+*.flac
+*.ogg
+eval/clips/
+eval/noise/
+eval/torgo/
+
+# Cached Whisper outputs on TORGO (dataset-derived; keep local)
+eval/cache/**
+!eval/cache/torgo/
+!eval/cache/torgo/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.vercel/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
