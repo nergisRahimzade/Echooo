@@ -5,6 +5,7 @@ import { Loader2, Volume2 } from "lucide-react";
 import { useUser } from "@/components/UserGate";
 import { getVoices, updateUser, type VoiceKind, type VoiceList } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import PersonalVoiceSetup from "@/components/PersonalVoiceSetup";
 import { loadUser, saveUser } from "@/lib/user";
 import { sayAloud, setVoice } from "@/lib/voice";
 
@@ -92,6 +93,7 @@ export default function VoicePicker() {
           {t("settings.voiceSaveError")}
         </p>
       )}
+      <PersonalVoiceSetup />
     </section>
   );
 }

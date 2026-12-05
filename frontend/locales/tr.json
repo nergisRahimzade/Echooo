@@ -144,7 +144,39 @@
     "signOut": "Çıkış yap",
     "signOutHelp": "Echo bu cihazda seni unutur ve kayıt sayfasına döner. Kayıtların saklı kalır, ama şimdilik onlara yeniden giriş yapmanın bir yolu yok.",
     "signOutConfirm": "Çıkış yap",
-    "signOutCancel": "Oturumu açık tut"
+    "signOutCancel": "Oturumu açık tut",
+    "personal": {
+      "title": "Kişisel sesin",
+      "none": "Henüz kişisel sesin yok. Burada bir tane oluşturabilirsin.",
+      "ready": "Kişisel sesin hazır. Onaylanan cümleler bu sesle söylenir.",
+      "statusError": "Kişisel sesin kontrol edilemedi.",
+      "retry": "Tekrar dene",
+      "speakNote": "Dinleyici için onaylanan cümleler her zaman kişisel sesinle söylenir. Yukarıdaki sesler önizleme ve ayarlar içindir.",
+      "create": "Kişisel sesimi oluştur",
+      "describe": "Sesi tarif et",
+      "describeHint": "Örneğin: sıcak, sakin bir yetişkin sesi",
+      "generate": "Ses örnekleri oluştur",
+      "generating": "Örnekler oluşturuluyor…",
+      "previews": "Ses örnekleri",
+      "option": "Örnek {n}",
+      "play": "Örnek {n}'i çal",
+      "stop": "Durdur",
+      "name": "Bu sesin adı",
+      "save": "Bu sesi kaydet",
+      "saving": "Kaydediliyor…",
+      "rejectAll": "Hiçbiri olmadı, tekrar dene",
+      "cancel": "Vazgeç",
+      "savedOk": "Kişisel sesin kaydedildi ve hazır.",
+      "errors": {
+        "empty": "Örnek gelmedi. Farklı bir tarif dene.",
+        "auth": "Lütfen tekrar giriş yap.",
+        "service": "Ses hizmeti başarısız oldu. Hiçbir şey kaydedilmedi. Lütfen tekrar dene.",
+        "unconfigured": "Bu sunucuda kişisel sesler henüz ayarlı değil.",
+        "missingRoute": "Bu sunucu henüz kişisel ses oluşturamıyor.",
+        "network": "Echo sunucusuna ulaşılamıyor.",
+        "generic": "Bir şeyler ters gitti. Lütfen tekrar dene."
+      }
+    }
   },
   "prompts": {
     "sayAgain": "Lütfen tekrar söyle.",

@@ -144,7 +144,39 @@
     "signOut": "Sign out",
     "signOutHelp": "Echo forgets you on this device and goes back to the sign-up page. Your recordings stay saved, but there is no way to sign back in to them yet.",
     "signOutConfirm": "Sign out",
-    "signOutCancel": "Stay signed in"
+    "signOutCancel": "Stay signed in",
+    "personal": {
+      "title": "Your personal voice",
+      "none": "You do not have a personal voice yet. You can make one here.",
+      "ready": "Your personal voice is ready. Approved sentences are spoken in it.",
+      "statusError": "Could not check your personal voice.",
+      "retry": "Try again",
+      "speakNote": "Approved sentences for the listener always use your personal voice. The voices above are for previews and settings.",
+      "create": "Make my personal voice",
+      "describe": "Describe the voice",
+      "describeHint": "For example: a warm, calm adult voice",
+      "generate": "Make voice samples",
+      "generating": "Making samples…",
+      "previews": "Voice samples",
+      "option": "Sample {n}",
+      "play": "Play sample {n}",
+      "stop": "Stop",
+      "name": "Name for this voice",
+      "save": "Save this voice",
+      "saving": "Saving…",
+      "rejectAll": "None of these, try again",
+      "cancel": "Cancel",
+      "savedOk": "Your personal voice is saved and ready.",
+      "errors": {
+        "empty": "No samples came back. Try a different description.",
+        "auth": "Please sign in again.",
+        "service": "The voice service failed. Nothing was saved. Please try again.",
+        "unconfigured": "Personal voices are not set up on this server yet.",
+        "missingRoute": "This server cannot make personal voices yet.",
+        "network": "Cannot reach the Echo server.",
+        "generic": "Something went wrong. Please try again."
+      }
+    }
   },
   "prompts": {
     "sayAgain": "Please say it again.",
