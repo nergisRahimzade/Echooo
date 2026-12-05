@@ -86,8 +86,8 @@ export default function ListenerView({
         data-guide="show-listener"
         className={
           labelled
-            ? "flex min-h-24 w-full items-center justify-center gap-3 rounded-3xl border-2 border-border bg-surface px-4 text-2xl font-bold shadow-lg transition active:scale-95 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            : "flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-border bg-surface transition active:scale-95 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            ? "flex min-h-24 w-full items-center justify-center gap-3 rounded-3xl border-2 border-border bg-surface px-4 text-2xl font-bold shadow-lg transition motion-safe:active:scale-95 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            : "flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-border bg-surface transition motion-safe:active:scale-95 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
         }
       >
         <Maximize2 aria-hidden className={labelled ? "h-9 w-9" : "h-8 w-8"} />
@@ -145,9 +145,9 @@ export default function ListenerView({
                 aria-label={t("listener.close")}
                 title={t("listener.close")}
                 data-testid="close-listener"
-                className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-border bg-surface focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-foreground bg-surface focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <X aria-hidden className="h-8 w-8" />
+                <X aria-hidden className="h-10 w-10" />
               </button>
               <button
                 type="button"
@@ -159,9 +159,9 @@ export default function ListenerView({
                 title={t("talk.flip")}
                 aria-pressed={flipped}
                 data-testid="flip-listener"
-                className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-border bg-surface focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary"
+                className="flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-foreground bg-surface focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
               >
-                <FlipVertical2 aria-hidden className="h-8 w-8" />
+                <FlipVertical2 aria-hidden className="h-10 w-10" />
               </button>
             </div>
           </div>
