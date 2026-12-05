@@ -28,9 +28,15 @@ from typing import Awaitable, Callable
 
 from app.config import REPO_DIR, read_env_values
 
-for key, value in read_env_values().items():
-    if value and (key.endswith("_API_KEY") or key.startswith("MONGODB")):
-        os.environ.setdefault(key, value)
+
+
+def load_keys_into_env() -> None:
+    """Copy API keys and the Mongo settings from .env into the environment. Called from main()
+    only: importing this module (e.g. from tests) must not put real keys into the environment."""
+    for key, value in read_env_values().items():
+        if value and (key.endswith("_API_KEY") or key.startswith("MONGODB")):
+            os.environ.setdefault(key, value)
+
 
 from app.services import confusion  # noqa: E402
 
@@ -92,6 +98,7 @@ def print_top(counts, n: int) -> None:
 
 
 async def main(argv: list[str] | None = None) -> int:
+    load_keys_into_env()
     ap = argparse.ArgumentParser(description="Seed and show personal error counts (L3).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("seed")

@@ -6,6 +6,9 @@ FAKE_ENV = {
     "ANTHROPIC_API_KEY": "test-anthropic",
     "GROQ_API_KEY": "test-groq",
     "OPENAI_API_KEY": "",
+    # Never the developer's real Gemini key from .env; the default provider, as in v1.
+    "GEMINI_API_KEY": "",
+    "LLM_PROVIDER": "anthropic",
     "ELEVENLABS_API_KEY": "test-elevenlabs",
     "ELEVENLABS_VOICE_GIRL": "",  # child voices off unless a test switches them on
     "ELEVENLABS_VOICE_BOY": "",
