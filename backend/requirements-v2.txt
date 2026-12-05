@@ -1,0 +1,4 @@
+# Echo v2 additions on top of Echo v1 backend requirements
+g2p_en==2.1.0
+nltk>=3.9
+pytest
