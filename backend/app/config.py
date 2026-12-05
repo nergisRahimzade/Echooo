@@ -24,15 +24,18 @@ ENV_FILES: tuple[Path, ...] = (REPO_DIR / ".env", ENV_FILE)
 
 # Keys that must be present (and not blank) for Echo to run.
 REQUIRED_KEYS = (
-    "anthropic_api_key",
     "mongodb_uri",
 )
+# The key of the chosen LLM_PROVIDER is also required (checked in need_llm_key).
+LLM_KEYS = {"anthropic": "anthropic_api_key", "gemini": "gemini_api_key"}
 # Nice to have: each one switches on a better feature, with a fallback without it.
 OPTIONAL_KEYS = (
     "openai_api_key",
     "groq_api_key",
     "elevenlabs_api_key",
     "embedding_api_key",
+    "anthropic_api_key",
+    "gemini_api_key",
 )
 
 
@@ -42,7 +45,8 @@ class Settings(BaseSettings):
     )
 
     # --- Secret keys (from the project brief) ---
-    anthropic_api_key: str
+    anthropic_api_key: str | None = None  # required when LLM_PROVIDER=anthropic (the default)
+    gemini_api_key: str | None = None  # required when LLM_PROVIDER=gemini
     openai_api_key: str | None = None  # Whisper via OpenAI ...
     groq_api_key: str | None = None  # ... or via Groq (one of the two is required)
     elevenlabs_api_key: str | None = None  # optional: browser voice is the fallback
@@ -85,6 +89,9 @@ class Settings(BaseSettings):
     default_threshold: float = 0.80
     # The agent brain (the brief specifies Claude Sonnet). Low effort keeps it fast.
     agent_model: str = "claude-sonnet-5-5"
+    # Which LLM the agent and style profile use. "anthropic" (default, v1) or "gemini".
+    llm_provider: Literal["anthropic", "gemini"] = "anthropic"
+    gemini_model: str = "gemini-3.5-flash-lite"
     agent_effort: str = "low"
     embedding_model: str = "voyage-3.5"
     embedding_dims: int = 1024
@@ -99,6 +106,13 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def need_llm_key(self):
+        key = LLM_KEYS[self.llm_provider]
+        if not getattr(self, key):
+            raise ValueError(key.upper())
+        return self
 
     @model_validator(mode="after")
     def need_one_whisper_key(self):
@@ -137,6 +151,15 @@ def _whisper_key_missing(env_files) -> bool:
     return not any((values.get(k) or "").strip() for k in ("OPENAI_API_KEY", "GROQ_API_KEY"))
 
 
+def _llm_key_missing(env_files) -> str | None:
+    """The chosen provider's key name (e.g. "ANTHROPIC_API_KEY") if it is not set, else None.
+    Checked directly because Pydantic skips model checks when other fields already failed."""
+    values = read_env_values(env_files)
+    provider = (values.get("LLM_PROVIDER") or "anthropic").strip().lower()
+    key = LLM_KEYS.get(provider, LLM_KEYS["anthropic"]).upper()
+    return None if (values.get(key) or "").strip() else key
+
+
 def _friendly_error(exc: ValidationError, env_file) -> MissingSettingsError:
     problems = []
     for err in exc.errors():
@@ -146,6 +169,9 @@ def _friendly_error(exc: ValidationError, env_file) -> MissingSettingsError:
             problems.append(str(err["msg"]).removeprefix("Value error, "))
     if WHISPER_KEY_MESSAGE not in problems and _whisper_key_missing(env_file):
         problems.append(WHISPER_KEY_MESSAGE)
+    llm_key = _llm_key_missing(env_file)
+    if llm_key and llm_key not in problems:
+        problems.append(llm_key)
     lines = "\n".join(f"  - {p}" for p in problems)
     return MissingSettingsError(
         "Echo cannot start: these settings are missing or empty:\n"
