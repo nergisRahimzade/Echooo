@@ -332,3 +332,8 @@ export async function speakApproved(sentenceId: string, versionId: string, signa
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   return res.blob();
 }
+
+/** C3: the caller's latest sentence trace (B7) with L7's learning result. Shape: lib/learned/learned.ts. */
+export function getLatestTrace(): Promise<import("./learned/learned").LatestTrace> {
+  return request("/traces/latest");
+}

@@ -396,6 +396,16 @@
       "speak": "Cümle çalınamadı.",
       "wrongVersion": "Sunucu başka bir sürümü onayladı. Hiçbir şey çalınmadı.",
       "wrongSentence": "Düzeltme başka bir cümle için geldi."
+    },
+    "learned": {
+      "title": "Echo ne öğrendi",
+      "mock": "SAHTE veri",
+      "loading": "Echo'nun ne öğrendiğine bakılıyor…",
+      "empty": "Bu cümleden yeni bir şey öğrenilmedi.",
+      "error": "Echo'nun ne öğrendiği yüklenemedi.",
+      "line": "Öğrenildi: {pattern}",
+      "count": "Şimdiye kadar {n} düzeltmeden öğrendi.",
+      "countUnknown": "Kaç düzeltmeden öğrendiği henüz bilinmiyor."
     }
   },
   "listener": {

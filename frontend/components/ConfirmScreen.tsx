@@ -21,7 +21,7 @@
  * flow: "Not approved — can't play" until B4 approves the current version, then that exact text.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Headphones, Loader2, Mic, Pencil, Send, UserRound, Users, Volume2, X } from "lucide-react";
 import HoldToRecord from "@/components/HoldToRecord";
 import ListenerView from "@/components/ListenerView";
@@ -30,6 +30,10 @@ import { createConfirmApi, type ConfirmApiMode } from "@/lib/confirm/adapter";
 import { listenerDisplay } from "@/lib/confirm/listener";
 import { provenance, type Current, type FixMode } from "@/lib/confirm/machine";
 import { useConfirmFlow } from "@/lib/confirm/useConfirmFlow";
+import LearnedPanel from "@/components/LearnedPanel";
+import { mockLearnedSource, realLearnedSource } from "@/lib/learned/sources";
+import type { LearnedTarget } from "@/lib/learned/learned";
+import { loadUser } from "@/lib/user";
 import type { FixInput } from "@/lib/confirm/types";
 import { useI18n } from "@/lib/i18n";
 import { playPrompt } from "@/lib/prompts";
@@ -51,6 +55,19 @@ export default function ConfirmScreen({ mode }: { mode?: ConfirmApiMode }) {
   const flow = useConfirmFlow(api, sessionId);
   const s = flow.machine.state;
   const versionId = "cur" in s && s.cur ? s.cur.version.version_id : null;
+
+  // C3: only a user approval from Confirm (C1 machine) is a learning target; cancel/unconfirmed fixes never are.
+  const cur = "cur" in s ? s.cur : null;
+  const approved = cur?.approval ? { sentenceId: cur.sentenceId, versionId: cur.approval.versionId } : null;
+  const learnedTarget: LearnedTarget | null = useMemo(
+    () => (approved ? { userId: loadUser()?.user_id ?? "", ...approved } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [approved?.sentenceId, approved?.versionId],
+  );
+  const targetRef = useRef<LearnedTarget | null>(null);
+  targetRef.current = learnedTarget;
+  // MOCK only when the confirm API itself is the mock (dev boundary); real mode uses GET /traces/latest.
+  const learnedSource = useMemo(() => (api.kind === "mock" ? mockLearnedSource(() => targetRef.current) : realLearnedSource), [api]);
 
   // Say each new version privately as soon as it appears, so the user hears the whole sentence.
   const { preview } = flow;
@@ -140,6 +157,9 @@ export default function ConfirmScreen({ mode }: { mode?: ConfirmApiMode }) {
           </div>
         )}
       </section>
+
+      {/* C3: what Echo learned from the confirmed fix (compact, below the controls). */}
+      <LearnedPanel source={learnedSource} target={learnedTarget} tr={(k, v) => t(`confirm.${k}`, v)} />
 
       {/* C2: the listener view shows this same flow; opening it never approves or plays anything. */}
       {s.kind !== "idle" && (
