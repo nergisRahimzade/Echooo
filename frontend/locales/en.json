@@ -350,5 +350,52 @@
         "body": "Go back to the sign-up page, for example to set Echo up for someone else."
       }
     }
+  },
+  "confirm": {
+    "heading": "Echo: confirm your sentence",
+    "mock": "MOCK DATA: not connected to the Echo server. Sentences and approvals here are pretend.",
+    "hearPrivately": "Hear it privately",
+    "hearHelp": "Plays on this device only. Use earphones to keep it private.",
+    "confirm": "Confirm",
+    "confirming": "Confirming…",
+    "fix": "Fix",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "version": "Version {n}",
+    "fromYou": "From you",
+    "editedByHelper": "Edited by a helper",
+    "approvedByYou": "Approved by you",
+    "notApproved": "Not approved yet",
+    "playing": "Playing out loud",
+    "approvedLoading": "Approved. Getting your voice…",
+    "mockVoice": "(mock: browser voice)",
+    "stop": "Stop",
+    "cancelling": "Cancelling… nothing will play.",
+    "cancelled": "Cancelled. Nothing was played.",
+    "played": "Played. Tap the microphone for the next sentence.",
+    "backToSentence": "Back to the sentence",
+    "tryAgain": "Try again",
+    "back": "Back",
+    "howToFix": "How to fix",
+    "sayAgain": "Say it again",
+    "typeIt": "I'll type it",
+    "helperTypes": "A helper types",
+    "typeQuestion": "Type what you meant",
+    "helperQuestion": "Helper: type what they meant. They will confirm it.",
+    "saveVersion": "Save new version",
+    "err": {
+      "unreachable": "Cannot reach the Echo server.",
+      "signedOut": "You are signed out. Please sign in again.",
+      "refused": "The server refused to play this. It is not approved.",
+      "changed": "This sentence changed. Please check it and confirm again.",
+      "notConnected": "This step is not connected to the real server yet.",
+      "recognize": "Echo could not understand the recording. Please try again.",
+      "fix": "The fix was not saved. Nothing was played.",
+      "confirm": "Confirm did not go through. Nothing was played.",
+      "cancel": "Cancel was not saved, but nothing will play.",
+      "speak": "The sentence could not be played.",
+      "wrongVersion": "The server approved a different version. Nothing was played.",
+      "wrongSentence": "The fix came back for a different sentence."
+    }
   }
 }

@@ -36,10 +36,20 @@ frontend/
   lib/api.ts                 token + play by sentence_id/version_id Coby
 ```
 
+
+## C1 Confirm screen (frontend)
+
+Open `/confirm`. With `NEXT_PUBLIC_ECHO_CONFIRM_API=mock` (the default) it runs on an in-memory MOCK backend
+and shows a MOCK badge: nothing there proves the real endpoints work. With `real`, only `POST /speak` is wired;
+recognition, Fix, Confirm and Cancel say "not connected yet" until Backend documents the B3/B4 routes.
+`/talk` is still v1's screen (it can auto-speak and auto-approve, which v2 does not allow); switch it over once the
+real routes work. Frontend tests: `cd frontend && npm test` (Node 22.18 or newer).
+
 ## Echo v1 files that v2 changes
 
 These come from Echo v1 and are edited in place, not added here:
 `services/translate.py` (L6, H5), `services/audio.py` (H2), `agent/run.py` (L6), `routes/tts.py` and `routes/feedback.py` (B5), `services/voices.py` (B2), `services/privacy.py` (B8).
+Frontend (C1): `lib/api.ts` (B1 token on every request, `POST /speak`), `lib/user.ts` (token storage), `locales/en.json` and `locales/tr.json` ("confirm" section), `package.json` (`npm test`).
 
 ## Files added during the event
 

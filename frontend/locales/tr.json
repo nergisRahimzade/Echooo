@@ -350,5 +350,52 @@
         "body": "Kayıt sayfasına dön, örneğin Echo'yu başka biri için kurmak için."
       }
     }
+  },
+  "confirm": {
+    "heading": "Echo: cümleni onayla",
+    "mock": "SAHTE VERİ: Echo sunucusuna bağlı değil. Buradaki cümleler ve onaylar gerçek değil.",
+    "hearPrivately": "Önce kendin dinle",
+    "hearHelp": "Yalnızca bu cihazda çalar. Gizli kalması için kulaklık tak.",
+    "confirm": "Onayla",
+    "confirming": "Onaylanıyor…",
+    "fix": "Düzelt",
+    "saving": "Kaydediliyor…",
+    "cancel": "İptal",
+    "version": "Sürüm {n}",
+    "fromYou": "Senden",
+    "editedByHelper": "Bir yardımcı düzenledi",
+    "approvedByYou": "Sen onayladın",
+    "notApproved": "Henüz onaylanmadı",
+    "playing": "Sesli çalıyor",
+    "approvedLoading": "Onaylandı. Sesin hazırlanıyor…",
+    "mockVoice": "(sahte: tarayıcı sesi)",
+    "stop": "Durdur",
+    "cancelling": "İptal ediliyor… hiçbir şey çalmayacak.",
+    "cancelled": "İptal edildi. Hiçbir şey çalınmadı.",
+    "played": "Çalındı. Sonraki cümle için mikrofona dokun.",
+    "backToSentence": "Cümleye dön",
+    "tryAgain": "Tekrar dene",
+    "back": "Geri",
+    "howToFix": "Nasıl düzeltilsin",
+    "sayAgain": "Tekrar söyle",
+    "typeIt": "Ben yazarım",
+    "helperTypes": "Yardımcı yazsın",
+    "typeQuestion": "Ne demek istediğini yaz",
+    "helperQuestion": "Yardımcı: ne demek istediğini yaz. Sonra kendisi onaylayacak.",
+    "saveVersion": "Yeni sürümü kaydet",
+    "err": {
+      "unreachable": "Echo sunucusuna ulaşılamıyor.",
+      "signedOut": "Oturumun kapandı. Lütfen yeniden giriş yap.",
+      "refused": "Sunucu bunu çalmayı reddetti. Onaylanmamış.",
+      "changed": "Bu cümle değişti. Lütfen kontrol edip yeniden onayla.",
+      "notConnected": "Bu adım henüz gerçek sunucuya bağlı değil.",
+      "recognize": "Echo kaydı anlayamadı. Lütfen tekrar dene.",
+      "fix": "Düzeltme kaydedilmedi. Hiçbir şey çalınmadı.",
+      "confirm": "Onay gerçekleşmedi. Hiçbir şey çalınmadı.",
+      "cancel": "İptal kaydedilmedi ama hiçbir şey çalmayacak.",
+      "speak": "Cümle çalınamadı.",
+      "wrongVersion": "Sunucu başka bir sürümü onayladı. Hiçbir şey çalınmadı.",
+      "wrongSentence": "Düzeltme başka bir cümle için geldi."
+    }
   }
 }
