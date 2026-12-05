@@ -103,9 +103,12 @@ async def confirm(sentence_id: str, body: VersionRef, caller_id: str = Depends(c
         raise HTTPException(status_code=409, detail="not_latest_version")
     approval = await record(db, version, caller_id, "confirm")
     try:
-        await learning_hook.on_confirm(db, caller_id, sentence_id, version)
+        learned = await learning_hook.on_confirm(db, caller_id, sentence_id, version)
     except Exception:  # learning must never block or undo a confirm
         logger.exception("learning_hook.on_confirm failed for version %s", version["version_id"])
+        learned = None
+    if learned:  # L7: what Echo learned, for the panel (C3)
+        approval["learned"] = learned
     return approval
 
 

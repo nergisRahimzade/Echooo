@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # L6: run phrase-bank guesses (L4) and the reranker (L5) before the agent. Off until W1's
     # fixed rule turns it on.
     reranker: Literal["on", "off"] = "off"
+    # L7: every confirmed sentence adds to the user's error counts. Off until W1 turns it on.
+    learn_on_fix: Literal["on", "off"] = "off"
 
     @field_validator(*REQUIRED_KEYS, *OPTIONAL_KEYS, mode="before")
     @classmethod
