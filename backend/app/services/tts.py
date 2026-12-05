@@ -61,12 +61,21 @@ async def synthesize(
     text: str, language: str, voice: str | None = None, client: httpx.AsyncClient | None = None
 ) -> tuple[bytes, bool]:
     """MP3 bytes for `text` in the chosen voice (see services/voices.py) and whether it came from the cache."""
+    if not get_settings().elevenlabs_api_key:
+        raise TTSUnavailable("ELEVENLABS_API_KEY is not set")
+    return await synthesize_with_elevenlabs_id(text, language, voices.get(voice).elevenlabs_id, client)
+
+
+async def synthesize_with_elevenlabs_id(
+    text: str, language: str, elevenlabs_id: str, client: httpx.AsyncClient | None = None, cache: bool = True
+) -> tuple[bytes, bool]:
+    """MP3 bytes in an exact ElevenLabs voice. cache=False (personal voices, B5): never read or
+    write the server-side audio cache, so no copy of a user's own voice stays on disk."""
     s = get_settings()
     if not s.elevenlabs_api_key:
         raise TTSUnavailable("ELEVENLABS_API_KEY is not set")
-    elevenlabs_id = voices.get(voice).elevenlabs_id
     path = cache_path(text, language, elevenlabs_id)
-    if path.exists():
+    if cache and path.exists():
         return await run_in_threadpool(path.read_bytes), True  # saved audio still plays without credits
     if elevenlabs.out_of_credits():
         raise TTSUnavailable("ElevenLabs is out of credits")
@@ -93,6 +102,9 @@ async def synthesize(
     if res.status_code != 200 or not res.content:
         elevenlabs.note_response(res)
         raise TTSUnavailable(f"ElevenLabs error {res.status_code}: {res.text[:200]}")
+
+    if not cache:
+        return res.content, False
 
     def save() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

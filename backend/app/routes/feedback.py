@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.auth import current_user_id
 from app.db import get_db
 from app.ids import parse_id
-from app.services import learning, threshold
+from app.services import learning, threshold, voices
 
 router = APIRouter(tags=["conversation"])
 
@@ -69,4 +69,9 @@ async def feedback(body: FeedbackIn, caller_id: str = Depends(current_user_id)) 
             # Confirmed by a person: the earlier, rejected tries of this message meant it too.
             await learning.relabel_failed_attempts(db, utt, body.final_text or utt.get("sentence") or "")
     await threshold.maybe_tune(db, utt["user_id"])
+    # B5: a user with a personal voice only ever hears it for a sentence they confirmed themselves
+    # (POST /sentences/{id}/confirm, then POST /speak). A helper's final_text or an auto-approval is
+    # not that, so it never answers "speak" here. Users without a personal voice keep v1's behaviour.
+    if next_action == "speak" and (body.final_text or body.auto) and await voices.get_owned_voice(db, caller_id):
+        return {"ok": True, "next_action": "done", "needs_confirm": True}
     return {"ok": True, "next_action": next_action}
