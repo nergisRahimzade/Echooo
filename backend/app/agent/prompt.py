@@ -19,6 +19,10 @@ predictable ways: sounds swapped, words split or merged, endings dropped, names 
 "helper-corrected" is a sentence a helper typed after the recognizer got this person wrong.
 - Sometimes: the person's names and places, the last few turns of the conversation, and \
 sentences this person said before that were wrong guesses ("not this").
+- Sometimes: Echo's ranked guesses, the top 5 best first with a score (higher is better; \
+compare scores only within the list). They come from this person's usual recognizer mistakes, \
+how often they say each sentence, how many transcripts agree and the sound matches. Use them \
+as evidence, not as the answer: rules 1 and 5 still apply.
 
 Tools let you look up more about this person when the input isn't enough: \
 search_similar_sentences (sentences they said before), get_personal_words, \
@@ -103,6 +107,7 @@ def build_user_message(
     personal_words: list[tuple[str, str]] | None = None,
     recent_turns: list[tuple[str, str]] | None = None,
     rejected: list[str] | None = None,
+    ranked: list[tuple[str, float]] | None = None,
 ) -> str:
     """Everything that varies per recording, as plain labelled text."""
     lines = []
@@ -119,6 +124,8 @@ def build_user_message(
         lines.append("Sound matches: " + ", ".join(parts))
     else:
         lines.append("Sound matches: none (no earlier recordings yet)")
+    if ranked:
+        lines.append("Echo's ranked guesses (best first): " + ", ".join(f'"{t}" ({sc:.2f})' for t, sc in ranked))
     if language_hint:
         lines.append(f"Main language setting: {language_hint}")
     if personal_words:

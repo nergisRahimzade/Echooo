@@ -112,6 +112,8 @@ async def confirm(sentence_id: str, body: VersionRef, caller_id: str = Depends(c
         logger.exception("learning_hook.on_confirm failed for version %s", version["version_id"])
     await record_trace_fields(sentence_id, user_id=caller_id, version_id=version["version_id"], confirmed=True,
                               learning=learning if isinstance(learning, dict) else None)
+    if isinstance(learning, dict):  # L7: what Echo learned, for the panel (C3)
+        approval["learning"] = learning
     return approval
 
 
